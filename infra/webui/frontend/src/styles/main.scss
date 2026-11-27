@@ -1,484 +1,493 @@
 :root {
-	color-scheme: dark;
-	font-size: 16px;
-	// --bg: radial-gradient(circle at bottom center, #080c15 0%, #070911 100%);
-	--bg: #020408;
-	--panel-bg: rgba(255, 255, 255, 0.03);
-	--surface: rgba(22, 29, 49, 0.78);
-	--surface-opaque: rgba(22, 29, 49, 1.0);
-	--surface-border: rgb(67, 107, 216);
-	--surface-shadow: rgba(23, 28, 49, 0.65);
-	--accent: #5e8cff;
-	--accent-soft: rgba(94, 140, 255, 0.12);
-	--text-primary: #f8fbff;
-	--text-primary-dimmed: #f8fbff80;
-	--text-secondary: rgba(189, 203, 255, 0.75);
-	--success: #6dd19c;
-	--error: #ff7a7a;
+  color-scheme: dark;
+  font-size: 16px;
+  // --bg: radial-gradient(circle at bottom center, #080c15 0%, #070911 100%);
+  --bg: #020408;
+  --panel-bg: rgba(255, 255, 255, 0.03);
+  --surface: rgba(22, 29, 49, 0.78);
+  --surface-opaque: rgba(22, 29, 49, 1.0);
+  --surface-border: rgb(67, 107, 216);
+  --surface-shadow: rgba(23, 28, 49, 0.65);
+  --accent: #5e8cff;
+  --accent-soft: rgba(94, 140, 255, 0.12);
+  --text-primary: #f8fbff;
+  --text-primary-dimmed: #f8fbff80;
+  --text-secondary: rgba(189, 203, 255, 0.75);
+  --success: #6dd19c;
+  --error: #ff7a7a;
 
-	--element-gap: 1em;
+  --element-gap: 1em;
 
-	--button-hover: rgb(255, 225, 27);
-	--button-active: rgb(151, 134, 22);
+  --button-hover: rgb(255, 225, 27);
+  --button-active: rgb(151, 134, 22);
 }
 
 * {
-	box-sizing: border-box;
-	font-family: inherit;
+  box-sizing: border-box;
+  font-family: inherit;
 }
 
 body {
-	margin: 0;
-	min-height: 100vh;
-	font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-	background: var(--bg);
-	color: var(--text-primary);
-	-webkit-font-smoothing: antialiased;
-	font-weight: 400;
-	letter-spacing: -0.02em;
-	text-rendering: optimizeLegibility;
+  margin: 0;
+  min-height: 100vh;
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  text-rendering: optimizeLegibility;
 }
 
 #root {
-	min-height: 100vh;
+  min-height: 100vh;
 }
 
-input, select {
-	outline: none;
-	width: 100%;
-	padding: 1em;
-	font-family: inherit;
-	background: var(--surface-opaque);
-	border: none;
-	position: relative;
+input,
+select {
+  outline: none;
+  width: 100%;
+  padding: 1em;
+  font-family: inherit;
+  background: var(--surface-opaque);
+  border: none;
+  position: relative;
 
-	&[type=submit] {
-		height: 4em;
-	}
+  &[type="submit"] {
+    height: 4em;
+  }
 
-	&[type=submit]:not([disabled]) {
-		&:hover {
-			background: var(--button-hover);
-			color: var(--bg);
-			outline: 0;
-		}
+  &[type="submit"]:not([disabled]) {
+    &:hover {
+      background: var(--button-hover);
+      color: var(--bg);
+      outline: 0;
+    }
 
-		&:active {
-			background: var(--button-active);
-			color: var(--bg);
-			outline: 0;
-		}
-	}
+    &:active {
+      background: var(--button-active);
+      color: var(--bg);
+      outline: 0;
+    }
+  }
 
-	&:focus {
-		outline: 2px solid var(--text-primary);
-		outline-offset: -2px;
-	}
+  &:focus {
+    outline: 2px solid var(--text-primary);
+    outline-offset: -2px;
+  }
 }
 
 form {
-	display: flex;
-	flex-direction: column;
-	gap: var(--element-gap);
-	justify-content: space-between;
+  display: flex;
+  flex-direction: column;
+  gap: var(--element-gap);
+  justify-content: space-between;
 
-	> :first-child > .input-group {
-		display: flex;
-		flex-direction: column;
-		gap: var(--element-gap);
-	}
+  > :first-child > .input-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--element-gap);
+  }
 }
 
 .app {
-	width: 100%;
-	min-height: 100vh;
-	display: flex;
-	padding: 2em 0;
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  padding: 2em 0;
 
-	align-items: center;
-	justify-content: center;
+  align-items: center;
+  justify-content: center;
 }
 
 .launcher {
-	width: 85%;
-	max-width: 1600px;
-	height: calc(100vh - 12em);
+  width: 85%;
+  max-width: 1600px;
+  height: calc(100vh - 12em);
 
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    grid-template-rows: repeat(5, 1fr);
-    gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(5, 1fr);
+  gap: 16px;
 
-	& > *{
-		background: var(--panel-bg);
-		padding: 1.5em;
-		position: relative;
-		overflow: hidden;
+  & > * {
+    background: var(--panel-bg);
+    padding: 1.5em;
+    position: relative;
+    overflow: hidden;
 
-		// consistent corner lengths and thickness so edges are even
-		$edge-length: 20px;
-		$edge-thickness: 1.5px;
-		$edge-offset: 0px;
+    // consistent corner lengths and thickness so edges are even
+    $edge-length: 20px;
+    $edge-thickness: 1.5px;
+    $edge-offset: 0px;
 
-		/* subtle glow for the white edges */
-		// box-shadow: 0 0 20px rgba(94,140,255,0.03), inset 0 0 12px rgba(255,255,255,0.02);
-		// transition: box-shadow 200ms ease, transform 150ms ease;
+    /* subtle glow for the white edges */
+    // box-shadow: 0 0 20px rgba(94,140,255,0.03), inset 0 0 12px rgba(255,255,255,0.02);
+    // transition: box-shadow 200ms ease, transform 150ms ease;
 
-		// ensure any inner content can layer independently of the decorative edges
-		> * {
-			position: relative;
-		}
+    // ensure any inner content can layer independently of the decorative edges
+    > * {
+      position: relative;
+    }
 
-		// edges rendered in a pseudo element so they're visually on top
-		&::before {
-			content: "";
-			position: absolute;
-			inset: 0;
-			pointer-events: none;
-			z-index: 2;
+    // edges rendered in a pseudo element so they're visually on top
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
 
-			background-image:
-				linear-gradient(90deg, rgba(255,255,255,0.95), rgba(255,255,255,0.95)), /* top-left horizontal */
-				linear-gradient(180deg, rgba(255,255,255,0.95), rgba(255,255,255,0.95)), /* top-left vertical */
-				linear-gradient(90deg, rgba(255,255,255,0.95), rgba(255,255,255,0.95)), /* top-right horizontal */
-				linear-gradient(180deg, rgba(255,255,255,0.95), rgba(255,255,255,0.95)), /* top-right vertical */
-				linear-gradient(90deg, rgba(255,255,255,0.95), rgba(255,255,255,0.95)), /* bottom-left horizontal */
-				linear-gradient(180deg, rgba(255,255,255,0.95), rgba(255,255,255,0.95)), /* bottom-left vertical */
-				linear-gradient(90deg, rgba(255,255,255,0.95), rgba(255,255,255,0.95)), /* bottom-right horizontal */
-				linear-gradient(180deg, rgba(255,255,255,0.95), rgba(255,255,255,0.95)); /* bottom-right vertical */
+      background-image:
+        linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95)),
+        /* top-left horizontal */
+        linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95)),
+        /* top-left vertical */
+        linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95)),
+        /* top-right horizontal */
+        linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95)),
+        /* top-right vertical */
+        linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95)),
+        /* bottom-left horizontal */
+        linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95)),
+        /* bottom-left vertical */
+        linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95)),
+        /* bottom-right horizontal */
+        linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95)); /* bottom-right vertical */
 
-			background-repeat: no-repeat;
-			background-size:
-				$edge-length $edge-thickness, /* top-left horizontal */
-				$edge-thickness $edge-length, /* top-left vertical */
-				$edge-length $edge-thickness, /* top-right horizontal */
-				$edge-thickness $edge-length, /* top-right vertical */
-				$edge-length $edge-thickness, /* bottom-left horizontal */
-				$edge-thickness $edge-length, /* bottom-left vertical */
-				$edge-length $edge-thickness, /* bottom-right horizontal */
-				$edge-thickness $edge-length; /* bottom-right vertical */
+      background-repeat: no-repeat;
+      background-size:
+        $edge-length $edge-thickness,
+        /* top-left horizontal */ $edge-thickness $edge-length,
+        /* top-left vertical */ $edge-length $edge-thickness,
+        /* top-right horizontal */ $edge-thickness $edge-length,
+        /* top-right vertical */ $edge-length $edge-thickness,
+        /* bottom-left horizontal */ $edge-thickness $edge-length,
+        /* bottom-left vertical */ $edge-length $edge-thickness,
+        /* bottom-right horizontal */ $edge-thickness $edge-length; /* bottom-right vertical */
 
-			background-position:
-				left $edge-offset top $edge-offset,    /* top-left horizontal */
-				left $edge-offset top $edge-offset,    /* top-left vertical */
-				right $edge-offset top $edge-offset,   /* top-right horizontal */
-				right $edge-offset top $edge-offset,   /* top-right vertical */
-				left $edge-offset bottom $edge-offset, /* bottom-left horizontal */
-				left $edge-offset bottom $edge-offset, /* bottom-left vertical */
-				right $edge-offset bottom $edge-offset,/* bottom-right horizontal */
-				right $edge-offset bottom $edge-offset;/* bottom-right vertical */
-		}
+      background-position:
+        left $edge-offset top $edge-offset,
+        /* top-left horizontal */ left $edge-offset top $edge-offset,
+        /* top-left vertical */ right $edge-offset top $edge-offset,
+        /* top-right horizontal */ right $edge-offset top $edge-offset,
+        /* top-right vertical */ left $edge-offset bottom $edge-offset,
+        /* bottom-left horizontal */ left $edge-offset bottom $edge-offset,
+        /* bottom-left vertical */ right $edge-offset bottom $edge-offset,
+        /* bottom-right horizontal */ right $edge-offset bottom $edge-offset; /* bottom-right vertical */
+    }
 
-		// &:hover {
-		// 	box-shadow: 0 6px 30px rgba(67,107,216,0.08), inset 0 0 18px rgba(255,255,255,0.04);
-		// 	transform: translateY(-4px);
-		// }
-	}
-    
-	& > .div1 {
-		grid-column: span 2 / span 2;
-		grid-row: span 3 / span 3;
-	}
+    // &:hover {
+    // 	box-shadow: 0 6px 30px rgba(67,107,216,0.08), inset 0 0 18px rgba(255,255,255,0.04);
+    // 	transform: translateY(-4px);
+    // }
+  }
 
-	& > .div2 {
-		grid-column: span 3 / span 3;
-		grid-row: span 2 / span 2;
-		grid-column-start: 3;
-		background: url('/bg.png') center/cover no-repeat;
-	}
+  & > .div1 {
+    grid-column: span 2 / span 2;
+    grid-row: span 3 / span 3;
+  }
 
-	& > .div3 {
-		grid-column: span 3 / span 3;
-		grid-row: span 3 / span 3;
-		grid-column-start: 3;
-		grid-row-start: 3;
-	}
+  & > .div2 {
+    grid-column: span 3 / span 3;
+    grid-row: span 2 / span 2;
+    grid-column-start: 3;
+    background: url("/bg.png") center / cover no-repeat;
+  }
 
-	& > .div4 {
-		grid-column: span 2 / span 2;
-		grid-row: span 2 / span 2;
-		grid-row-start: 4;
-	}
+  & > .div3 {
+    grid-column: span 3 / span 3;
+    grid-row: span 3 / span 3;
+    grid-column-start: 3;
+    grid-row-start: 3;
+  }
+
+  & > .div4 {
+    grid-column: span 2 / span 2;
+    grid-row: span 2 / span 2;
+    grid-row-start: 4;
+  }
 }
 
 .markdown {
-	display: grid;
-	color: var(--text-secondary);
-	font-size: 0.95rem;
-	line-height: 1.7;
+  display: grid;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.7;
 
-	& > *:first-child {
-		margin-top: 0;
-	}
+  & > *:first-child {
+    margin-top: 0;
+  }
 
-	& > *:last-child {
-		margin-bottom: 0;
-	}
+  & > *:last-child {
+    margin-bottom: 0;
+  }
 
-	h1,
-	h2,
-	h3,
-	h4,
-	h5,
-	h6 {
-		color: var(--text-primary);
-		margin: 0;
-		line-height: 1.35;
-	}
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: var(--text-primary);
+    margin: 0;
+    line-height: 1.35;
+  }
 
-	h1 {
-		font-size: 1.5rem;
-	}
+  h1 {
+    font-size: 1.5rem;
+  }
 
-	h2 {
-		font-size: 1.3rem;
-	}
+  h2 {
+    font-size: 1.3rem;
+  }
 
-	h3 {
-		font-size: 1.1rem;
-	}
+  h3 {
+    font-size: 1.1rem;
+  }
 
-	ul,
-	ol {
-		margin: 0;
-		padding-left: 1.45rem;
-		display: grid;
-		gap: 0.35rem;
-	}
+  ul,
+  ol {
+    margin: 0;
+    padding-left: 1.45rem;
+    display: grid;
+    gap: 0.35rem;
+  }
 
-	blockquote {
-		margin: 0;
-		padding: 0.75rem 1rem;
-		border-left: 3px solid rgba(94, 140, 255, 0.45);
-		background: rgba(94, 140, 255, 0.08);
-		color: var(--text-primary);
-		border-radius: 0.5rem;
-	}
+  blockquote {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-left: 3px solid rgba(94, 140, 255, 0.45);
+    background: rgba(94, 140, 255, 0.08);
+    color: var(--text-primary);
+    border-radius: 0.5rem;
+  }
 
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 0.9rem;
-	}
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
 
-	thead {
-		text-align: left;
-	}
+  thead {
+    text-align: left;
+  }
 
-	th,
-	td {
-		padding: 0.5rem 0.75rem;
-		border: 1px solid rgba(94, 140, 255, 0.15);
-	}
+  th,
+  td {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid rgba(94, 140, 255, 0.15);
+  }
 
-	pre {
-		margin: 0;
-		padding: 1.25rem 1.5rem;
-		background: rgba(12, 18, 32, 0.92);
-		// border-radius: 1rem;
-		border: 1px solid rgba(94, 140, 255, 0.2);
-		box-shadow: 0 1rem 2.5rem -1.5rem rgba(6, 8, 15, 0.7);
-		overflow-x: auto;
-	}
+  pre {
+    margin: 0;
+    padding: 1.25rem 1.5rem;
+    background: rgba(12, 18, 32, 0.92);
+    // border-radius: 1rem;
+    border: 1px solid rgba(94, 140, 255, 0.2);
+    box-shadow: 0 1rem 2.5rem -1.5rem rgba(6, 8, 15, 0.7);
+    overflow-x: auto;
+  }
 
-	pre code {
-		display: block;
-		font-family: 'JetBrains Mono', 'Fira Code', 'Source Code Pro', monospace;
-		font-size: 0.85rem;
-	}
+  pre code {
+    display: block;
+    font-family: "JetBrains Mono", "Fira Code", "Source Code Pro", monospace;
+    font-size: 0.85rem;
+  }
 
-	// code:not([class]) {
-	// 	font-family: 'JetBrains Mono', 'Fira Code', 'Source Code Pro', monospace;
-	// 	font-size: 0.85rem;
-	// 	padding: 0.15rem 0.4rem;
-	// 	border-radius: 0.4rem;
-	// 	background: rgba(94, 140, 255, 0.15);
-	// 	color: var(--text-primary);
-	// 	border: 1px solid rgba(94, 140, 255, 0.25);
-	// }
+  // code:not([class]) {
+  // 	font-family: 'JetBrains Mono', 'Fira Code', 'Source Code Pro', monospace;
+  // 	font-size: 0.85rem;
+  // 	padding: 0.15rem 0.4rem;
+  // 	border-radius: 0.4rem;
+  // 	background: rgba(94, 140, 255, 0.15);
+  // 	color: var(--text-primary);
+  // 	border: 1px solid rgba(94, 140, 255, 0.25);
+  // }
 
-	a {
-		color: var(--accent);
-		text-decoration: none;
-		font-weight: 500;
+  a {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 500;
 
-		&:hover,
-		&:focus-visible {
-			text-decoration: underline;
-		}
-	}
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+    }
+  }
 }
 
 .challenge_panel {
-	width: 100%;
-	height: 100%;
-	display: flex;
-	position: relative;
-	flex-direction: column;
-	justify-content: flex-start;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  justify-content: flex-start;
 
-	> :first-child:not(:only-child) {
-		padding-top: 1.5em;
-		height: 100%;
-		flex: 1;
-		min-height: 0;
+  > :first-child:not(:only-child) {
+    padding-top: 1.5em;
+    height: 100%;
+    flex: 1;
+    min-height: 0;
 
-		> :not(.challenge_readme) {
-			margin: 0 1.5em;
-		}
+    > :not(.challenge_readme) {
+      margin: 0 1.5em;
+    }
 
-		.challenge_readme {
-			padding: 0 1.5em;
-			margin-top: 1em;
-			height: calc(100% - 5em);
-			overflow-y: auto;
-			scrollbar-width: thin;
-			scrollbar-color: var(--text-primary-dimmed) var(--panel-bg);
-		}
-	}
+    .challenge_readme {
+      padding: 0 1.5em;
+      margin-top: 1em;
+      height: calc(100% - 5em);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--text-primary-dimmed) var(--panel-bg);
+    }
+  }
 
-	> :last-child:not(:only-child) {
-		margin-top: auto;
-		width: 100%;
-	}
+  > :last-child:not(:only-child) {
+    margin-top: auto;
+    width: 100%;
+  }
 
-	&.unauthorized {
-		max-height: none;
-		height: 100%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
+  &.unauthorized {
+    max-height: none;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 
-		> span {
-			display: inline;
-			width: max-content;
-			height: auto;
-			flex: none;
-			padding-top: 0;
-			margin-top: 0;
-		}
-	}
+    > span {
+      display: inline;
+      width: max-content;
+      height: auto;
+      flex: none;
+      padding-top: 0;
+      margin-top: 0;
+    }
+  }
 
-	form.control_panel {
-		flex-direction: row;
-		gap: 0;
+  form.control_panel {
+    flex-direction: row;
+    gap: 0;
 
-		> input[type=submit] {
-			&[value=Start]:not([disabled]) {
-				// background: rgb(67, 152, 72);
+    > input[type="submit"] {
+      &[value="Start"]:not([disabled]) {
+        // background: rgb(67, 152, 72);
 
-				&:hover {
-					background: rgb(55, 195, 62);
-					color: white;
-				}
+        &:hover {
+          background: rgb(55, 195, 62);
+          color: white;
+        }
 
-				&:active {
-					background: rgb(67, 152, 72);
-				}
-			}
+        &:active {
+          background: rgb(67, 152, 72);
+        }
+      }
 
-			&[value=Stop]:not([disabled]) {
-				// background: rgb(152, 67, 67);
+      &[value="Stop"]:not([disabled]) {
+        // background: rgb(152, 67, 67);
 
-				&:hover {
-					background: rgb(195, 55, 55);
-					color: white;
-				}
+        &:hover {
+          background: rgb(195, 55, 55);
+          color: white;
+        }
 
-				&:active {
-					background: rgb(152, 67, 67);
-				}
-			}
-		}
-	}
+        &:active {
+          background: rgb(152, 67, 67);
+        }
+      }
+    }
+  }
 }
 
 .instance_body_container {
-	.instance_body {
-		display: flex;
-		flex-direction: column;
-		gap: var(--element-gap);
+  .instance_body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--element-gap);
 
-		> div {
-			display: flex;
+    > div {
+      display: flex;
 
-			> input[type=submit] {
-				padding-left: 2em;
-				padding-right: 2em;
-				width: max-content;
-			}
-		}
-	}
+      > input[type="submit"] {
+        padding-left: 2em;
+        padding-right: 2em;
+        width: max-content;
+      }
+    }
+  }
 }
 
 .instance_container {
-	display: flex;
-	flex-direction: column;
-	gap: 1em;
-	height: 100%;
-	padding: 1.5em;
-	overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+  height: 100%;
+  padding: 1.5em;
+  overflow-y: auto;
 
-	.instance_header {
-		width: 100%;
-		display: flex;
+  .instance_header {
+    width: 100%;
+    display: flex;
 
-		justify-content: space-between;
-		align-items: center;
+    justify-content: space-between;
+    align-items: center;
 
-		> select {
-			width: 40%;
-		}
-	}
+    > select {
+      width: 40%;
+    }
+  }
 
-	.instance_body_disabled {
-		width: 100%;
-		height: 100%;
-		display: none;
-		align-items: center;
-		justify-content: center;
-		position: absolute;
-		margin-top: -1.5em;
-		margin-left: -1.5em;
-	}
+  .instance_body_disabled {
+    width: 100%;
+    height: 100%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    margin-top: -1.5em;
+    margin-left: -1.5em;
+  }
 
-	&[disabled] {
-		.instance_body_container, .instance_header {
-			filter: blur(24px);
-		}
+  &[disabled] {
+    .instance_body_container,
+    .instance_header {
+      filter: blur(24px);
+    }
 
-		.instance_body_disabled {
-			display: flex;
-		}
-	}
+    .instance_body_disabled {
+      display: flex;
+    }
+  }
 }
 
 // Responsive styles for small screens
 @media (max-width: 768px) {
-	.launcher {
-		width: calc(100% - 2em);
-		margin: 0 1em;
-		grid-template-columns: 1fr;
-		grid-template-rows: auto;
-		gap: 16px;
+  .launcher {
+    width: calc(100% - 2em);
+    margin: 0 1em;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    gap: 16px;
 
-		& > .div1,
-		& > .div2,
-		& > .div3,
-		& > .div4 {
-			grid-column: 1;
-			grid-row: auto;
-		}
-	}
+    & > .div1,
+    & > .div2,
+    & > .div3,
+    & > .div4 {
+      grid-column: 1;
+      grid-row: auto;
+    }
+  }
 
-	.app {
-		padding: 1em 0;
-	}
+  .app {
+    padding: 1em 0;
+  }
 }
 
 @media (max-width: 480px) {
-	.launcher {
-		width: calc(100% - 1em);
-		margin: 0 0.5em;
-	}
+  .launcher {
+    width: calc(100% - 1em);
+    margin: 0 0.5em;
+  }
 }
