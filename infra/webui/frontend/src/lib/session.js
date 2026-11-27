@@ -81,10 +81,16 @@ export const fetchAuthConfig = async () => {
 };
 
 export const fetchAccount = async (accessToken) => {
-  const res = await apiClient.get(`/profile?accessToken=${encodeURIComponent(accessToken)}`);
-  const account = res.data?.data;
-  if (!account || account.name === 'invalid') return null;
-  return account;
+  if (!accessToken) return null;
+
+  try {
+    const res = await apiClient.get(`/profile?accessToken=${encodeURIComponent(accessToken)}`);
+    const account = res.data?.data;
+    if (!account || account.name === 'invalid') return null;
+    return account;
+  } catch {
+    return null;
+  }
 };
 
 export const shortenSessionId = (sessionId) =>
