@@ -1,0 +1,77 @@
+name: haron-template
+
+# A single file Haron deployment in loginless mode.
+#
+# Copy this folder anywhere, run `docker compose up -d`, then open
+# http://localhost:57254. Players never log in. The webui mints a UUID session
+# id, keeps it in the browser, and the manager treats it as the player identity.
+#
+# Only the webui publishes a port. Its nginx config proxies /api to the manager
+# and /anvil plus /eth to the forwarder, so the other services stay on the
+# internal network.
+
+services:
+  manager:
+    image: hanzlearn/haron:manager
+    environment:
+      # No CTF platform to call. CTF_BASE is not needed in this mode.
+      - CTF_PLATFORM=loginless
+      # Public host players reach the RPC endpoints on. Set this to the domain
+      # players use when the deployment is not on localhost.
+      - RPC_PUBLIC_HOST=${RPC_PUBLIC_HOST:-localhost:57254}
+    volumes:
+      - ./challenges:/home/ctf/challenges:ro
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+  worker:
+    image: hanzlearn/haron:worker
+    environment:
+      # The worker calls back into the orchestrator to arm the transaction
+      # firewall once the challenge's own setup transactions have run.
+      - ORCHESTRATOR_BASE=http://orchestrator:8080
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+  orchestrator:
+    image: hanzlearn/haron:orchestrator
+    environment:
+      # Where the orchestrator fetches a challenge's deploy-time hooks
+      # (genesis documents and precompiles) and forwards hook callbacks.
+      - WORKER_BASE=http://worker:8080
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+  forwarder:
+    image: hanzlearn/haron:forwarder
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+  webui:
+    image: hanzlearn/haron:webui
+    depends_on:
+      - manager
+      - forwarder
+    ports:
+      - "57254:80"
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID

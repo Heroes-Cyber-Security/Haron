@@ -2,4 +2,7 @@
 __pycache__/
 .ruff_cache/
 *.zip
+# The template ships a prebuilt challenge package so it can be copied and run
+# without a build step first.
+!template/challenges/*/*.zip
 .DS_Store
