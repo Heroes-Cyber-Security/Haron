@@ -1,7 +1,7 @@
 #!/bin/bash
 # Rebuilds the challenge package the manager uploads to the worker.
 #
-# The manager reads <directory name>.zip next to this script, so the archive is
+# The manager reads <directory name>.zip next to this script. The archive is
 # named after the challenge directory. It is already committed. Run this after
 # changing chal.py, requirements.txt, foundry.toml or the contracts in src/.
 set -euo pipefail

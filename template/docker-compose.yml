@@ -7,8 +7,8 @@ name: haron-template
 # id, keeps it in the browser, and the manager treats it as the player identity.
 #
 # Only the webui publishes a port. Its nginx config proxies /api to the manager
-# and /anvil plus /eth to the forwarder, so the other services stay on the
-# internal network.
+# and /anvil plus /eth to the forwarder. The other services stay on the internal
+# network.
 
 services:
   manager:
