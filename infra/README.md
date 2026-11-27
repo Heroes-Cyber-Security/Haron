@@ -77,4 +77,27 @@ CTF_BASE=https://rctf.example.com
 when `CTF_BASE` is unset. With rCTF, players paste their **auth token** (the
 `Authorization: Bearer` token from login), not the team token.
 
+### Loginless mode
+
+Set `CTF_PLATFORM=loginless` when there is no CTF platform to authenticate
+against. `CTF_BASE` is not needed in this mode and is ignored when it is set.
+
+```env
+CTF_PLATFORM=loginless
+```
+
+The webui generates a UUID on first load, stores it in `localStorage` under
+`haron.sessionId`, and sends it as the `Token` header. The manager checks that the
+value is a UUID, keys the player's instance by it, and hashes it to build the
+flag. A player who clears browser storage or switches browser gets a new session,
+a new instance and a different flag.
+
+Rate limiting is scoped to the client IP in this mode. Scoping it to the session
+id would let a player mint a fresh id and start over with a full budget.
+
+`GET /config` reports the active mode so the webui knows whether to show the
+access token form or to mint a session.
+
+`template/` at the repository root is a ready to run loginless deployment.
+
 For local development, use `./debug.sh` with the default `docker-compose.yml`.

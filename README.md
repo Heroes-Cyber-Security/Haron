@@ -9,9 +9,32 @@ DX-first infrastructure for blockchain CTF challenges.
 - Foundry-native
 - Memory-efficient
 - Modular microservices
-- CTFd or rCTF auth integration (by Access Token)
+- Auth via CTFd, rCTF or loginless sessions (browser generated UUID)
 - Telegram notification
 - Dynamic flag by default, static flag by choice
+
+## Auth Modes
+
+`CTF_PLATFORM` selects how a player is identified.
+
+- `ctfd` and `rctf` ask the player for an access token from your CTF platform
+- `loginless` asks for nothing. The browser generates a UUID session id, keeps
+  it in localStorage, and the manager accepts it as the player identity
+
+Loginless mode is for workshops, practice deployments and anything that should
+not depend on a CTF platform. There is no `CTF_BASE` to configure.
+
+```env
+CTF_PLATFORM=loginless
+```
+
+A copy and paste deployment of loginless mode lives in
+[`template/`](template/). It carries one compose file and one example challenge.
+
+```bash
+cp -r template my-ctf
+cd my-ctf && docker compose up -d
+```
 
 ## Challenge Capabilities
 - Only EVM (for now)
