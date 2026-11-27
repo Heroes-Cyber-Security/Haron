@@ -57,13 +57,28 @@ func rateLimitMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 			return Jsonify(c, map[string]any{"error": "Unauthorized"})
 		}
 
-		limiter := getRateLimiter(accessToken)
+		limiter := getRateLimiter(rateLimitKey(c, accessToken))
 		if !limiter.Allow() {
 			return Jsonify(c, map[string]any{"error": "Rate limit exceeded"})
 		}
 
 		return next(c)
 	}
+}
+
+// loginlessMode reports whether players identify themselves with a session id
+// the browser generated. It is a variable so tests can exercise both modes
+// without reloading the package level CTF configuration.
+var loginlessMode = integration.IsLoginless
+
+// rateLimitKey decides what the limiter is scoped to. Loginless players mint
+// their own session id, so the token would be free to rotate. The client IP is
+// the only stable identity left, and every player behind it shares one budget.
+func rateLimitKey(c echo.Context, accessToken string) string {
+	if loginlessMode() {
+		return "ip:" + c.RealIP()
+	}
+	return "token:" + accessToken
 }
 
 func convertRpcUrls(chains []types.ChainInfo) []types.ChainInfo {
@@ -105,6 +120,15 @@ func main() {
 
 	e.Any("/", func(c echo.Context) error {
 		return Jsonify(c, map[string]string{"message": "hello from manager"})
+	})
+
+	// The webui reads this before showing anything so it knows whether to ask
+	// for an access token or to mint a loginless session.
+	e.GET("/config", func(c echo.Context) error {
+		return Jsonify(c, map[string]any{
+			"platform":  integration.Platform(),
+			"loginless": integration.IsLoginless(),
+		})
 	})
 
 	// Apply rate limiting to sensitive endpoints

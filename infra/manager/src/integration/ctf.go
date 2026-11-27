@@ -11,8 +11,9 @@ import (
 type ctfPlatform string
 
 const (
-	platformCTFd ctfPlatform = "ctfd"
-	platformRCTF ctfPlatform = "rctf"
+	platformCTFd      ctfPlatform = "ctfd"
+	platformRCTF      ctfPlatform = "rctf"
+	platformLoginless ctfPlatform = "loginless"
 )
 
 type ctfConfig struct {
@@ -37,8 +38,12 @@ func loadCTFConfig() (ctfConfig, error) {
 		baseURL = firstNonEmpty(os.Getenv("CTF_BASE"), os.Getenv("CTFD_BASE"))
 	case platformRCTF:
 		baseURL = firstNonEmpty(os.Getenv("CTF_BASE"), os.Getenv("RCTF_BASE"))
+	case platformLoginless:
+		// Loginless players identify themselves with a session id the browser
+		// generates, so there is no platform to call and no base URL to set.
+		return ctfConfig{platform: platform}, nil
 	default:
-		return ctfConfig{}, fmt.Errorf("unsupported CTF_PLATFORM %q (want %q or %q)", platform, platformCTFd, platformRCTF)
+		return ctfConfig{}, fmt.Errorf("unsupported CTF_PLATFORM %q (want %q, %q or %q)", platform, platformCTFd, platformRCTF, platformLoginless)
 	}
 
 	baseURL = strings.TrimSpace(baseURL)
@@ -64,14 +69,29 @@ func ValidateConfig() error {
 	return ctfCfgErr
 }
 
+// Platform reports the resolved CTF platform name. It is empty when the
+// configuration could not be loaded.
+func Platform() string {
+	return string(ctfCfg.platform)
+}
+
+// IsLoginless reports whether players are identified by a browser generated
+// session id instead of a CTF platform access token.
+func IsLoginless() bool {
+	return ctfCfgErr == nil && ctfCfg.platform == platformLoginless
+}
+
 // GetMe resolves the authenticated player for an access token using the
-// configured CTF platform.
+// configured CTF platform. In loginless mode the access token is the session id
+// the browser generated.
 func GetMe(accessToken string) types.CTFUser {
 	if ctfCfgErr != nil {
 		return types.CTFUser{Name: "invalid"}
 	}
 
 	switch ctfCfg.platform {
+	case platformLoginless:
+		return loginlessGetMe(accessToken)
 	case platformRCTF:
 		return rctfGetMe(ctfCfg.baseURL, accessToken)
 	default:
