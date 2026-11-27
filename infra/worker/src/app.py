@@ -58,17 +58,21 @@ _hook_modules: Dict[Tuple[str, str], object] = {}
 # does. Serialise that window so two instances cannot observe each other's keys.
 _environment_lock = threading.Lock()
 
+
 def challenge_zip_path(h: str) -> str:
     """The uploaded challenge package, stored once per challenge hash."""
     return os.path.join(BASE_CACHE_DIR, h, f"{h}.zip")
+
 
 def challenge_template_dir(h: str) -> str:
     """Per challenge directory holding the extracted source and the built venv."""
     return os.path.join(BASE_CACHE_DIR, h, "template")
 
+
 def instance_dir(h: str, pea_id: str) -> str:
     """Per instance working directory holding its own copy of the source."""
     return os.path.join(BASE_CACHE_DIR, f"{h}_{pea_id}")
+
 
 def shared_python(h: str) -> str:
     """Interpreter from the challenge venv.
@@ -77,6 +81,7 @@ def shared_python(h: str) -> str:
     instance runs the single venv built when the challenge was first prepared.
     """
     return os.path.join(challenge_template_dir(h), ".venv", "bin", "python")
+
 
 def prepare_challenge(h: str) -> None:
     """Extract the package and build the venv once per challenge hash.
@@ -110,6 +115,7 @@ def prepare_challenge(h: str) -> None:
     subprocess.run([pip_executable, "install", "-r", requirements_path], cwd=template_dir)
 
     prepared.add(h)
+
 
 def prepare_instance(h: str, pea_id: str) -> str:
     """Give one instance its own copy of the challenge source.
