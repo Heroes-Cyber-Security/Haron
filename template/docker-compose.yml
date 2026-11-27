@@ -14,7 +14,7 @@ services:
   manager:
     image: hanzlearn/haron:manager
     environment:
-      # No CTF platform to call. CTF_BASE is not needed in this mode.
+      # Loginless mode calls no CTF platform, so no base URL is configured.
       - CTF_PLATFORM=loginless
       # Public host players reach the RPC endpoints on. Set this to the domain
       # players use when the deployment is not on localhost.
