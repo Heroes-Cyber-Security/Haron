@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react';
-import { apiClient } from '../App';
+import { apiClient } from '../lib/api';
 import { copyToClipboard } from '../lib/clipboard';
 import Markdown from './Markdown';
 import Notification from './Notification';
 
-const ChallengePanel = ({ account, instance, setInstance, setFlag }) => {
+const ChallengePanel = ({
+  account,
+  instance,
+  setInstance,
+  setFlag,
+  loginless = false,
+  sessionPending = false,
+}) => {
   const [challengeHash, setChallenge] = useState('');
   const [readme, setReadme] = useState('');
   const [challenges, setChallenges] = useState([]);
@@ -31,7 +38,9 @@ const ChallengePanel = ({ account, instance, setInstance, setFlag }) => {
   if (!account.name) {
     return (
       <div className='challenge_panel unauthorized'>
-        <span>Please log in first</span>
+        <span>
+          {loginless || sessionPending ? 'Starting your session...' : 'Please log in first'}
+        </span>
       </div>
     );
   }

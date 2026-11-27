@@ -1,15 +1,41 @@
 import { useState } from 'react';
-import { apiClient } from '../App';
+import { fetchAccount, shortenSessionId } from '../lib/session';
 
-async function getAccount(accessToken) {
-  const res = await apiClient.get(`/profile?accessToken=${accessToken}`);
-  const data = res.data;
-  if (!data.data) return;
-  if (data.data.name === 'invalid') return;
-  return data.data;
-}
+const LoginlessSession = ({ account, onResetSession }) => {
+  const [resetting, setResetting] = useState(false);
 
-const Authentication = ({ account, setAccount }) => {
+  const handleReset = async (e) => {
+    e.preventDefault();
+    setResetting(true);
+    try {
+      await onResetSession();
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  return (
+    <form style={{ height: '100%' }} onSubmit={handleReset}>
+      <div style={{ padding: '1.5em' }}>
+        <div className='input-group'>
+          <span>Hi {account.name || 'player'}</span>
+          {account.accessToken ? (
+            <small>Session {shortenSessionId(account.accessToken)}</small>
+          ) : (
+            <small>Session not established</small>
+          )}
+        </div>
+      </div>
+      <input
+        type='submit'
+        value={resetting ? 'Resetting...' : 'New Session'}
+        disabled={resetting}
+      />
+    </form>
+  );
+};
+
+const Authentication = ({ account, setAccount, loginless, onResetSession }) => {
   const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
@@ -26,7 +52,7 @@ const Authentication = ({ account, setAccount }) => {
       setError('Access Token cannot be empty');
       return;
     }
-    const _account = await getAccount(accessToken);
+    const _account = await fetchAccount(accessToken);
 
     if (_account) {
       setAccount((_x) => ({
@@ -37,6 +63,10 @@ const Authentication = ({ account, setAccount }) => {
       setError('Authentication failed');
     }
   };
+
+  if (loginless) {
+    return <LoginlessSession account={account} onResetSession={onResetSession} />;
+  }
 
   if (!account.name) {
     return (
