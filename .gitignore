@@ -6,3 +6,4 @@ __pycache__/
 # without a build step first.
 !template/challenges/*/*.zip
 .DS_Store
+.pi/
