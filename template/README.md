@@ -71,6 +71,27 @@ Restart the manager after adding a challenge.
 docker compose restart manager
 ```
 
+### What the harness funds
+
+The worker funds one account per instance, the deployer, and it funds nothing
+else. `DEPLOYER_BALANCE_ETH` in `infra/worker/src/app.py` sets that amount to
+10000 ETH. The deployer pays for the deployment of the challenge contracts and
+for every ETH the challenge later hands to the player.
+
+The player wallet starts at zero on every chain. A challenge that wants the
+player to hold ETH for gas or as puzzle material funds the player inside
+`start()`, typically by sending from the deployer with the bundled
+`fund_account` helper.
+
+Treat `is_solved` as a check on state the challenge controls. A bare player
+balance check only means something when the challenge set that balance itself.
+A contract balance is usually the honest condition, because the only way to
+move it is the bug the player has to find.
+
+The instance environment exports `PLAYER_ADDRESS` for the player wallet.
+`SETUP_ADDRESS` carries the same value for challenges written against the older
+name and is deprecated.
+
 ## Notes
 
 The example challenge is already solved. It exists to prove a deployment works

@@ -45,6 +45,12 @@ def sanitize_challenge_hash(h: str) -> str:
 BASE_CACHE_DIR = "/home/ctf/cache"
 CONTRACT_ADDRESS_KEY = "OWNABLE_CONTRACT_ADDRESS"
 ORCHESTRATOR_BASE = os.environ.get("ORCHESTRATOR_BASE", "http://orchestrator:8080")
+# Starting balance handed to the per job deployer. The deployer pays for the
+# challenge deployment and for whatever `start()` forwards to the player, so the
+# amount has to exceed the largest deployment value a challenge uses. The player
+# wallet is deliberately left untouched here: a challenge that wants the player
+# to hold ETH funds it from the deployer inside `start()`.
+DEPLOYER_BALANCE_ETH = 10000
 
 jobs: Dict[str, "Job"] = {}
 active_jobs = set()
@@ -152,11 +158,13 @@ def _instance_environment(pea_id: str) -> dict:
     ones derivable from the pea id. The deployer key is deliberately absent:
     it is generated per job and only exists once `start()` runs.
     """
-    private_key, setup_address = generate_key_from_id(pea_id)
+    private_key, player_address = generate_key_from_id(pea_id)
     return {
         "PEA_ID": pea_id,
         "PLAYER_PRIVATE_KEY": private_key,
-        "SETUP_ADDRESS": setup_address,
+        "PLAYER_ADDRESS": player_address,
+        # Deprecated alias kept for challenges written against the old name.
+        "SETUP_ADDRESS": player_address,
     }
 
 
@@ -651,8 +659,12 @@ def generate_key_from_id(pea_id: str, salt: str = "harondynamicsalt2025") -> tup
     return private_key, account.address
 
 
-def fund_account(anvil_endpoint: str, address: str, amount_ether: float = 10000):
-    """Fund account via Anvil cheat code"""
+def set_balance(anvil_endpoint: str, address: str, amount_ether: float):
+    """Overwrite an account balance via Anvil cheat code.
+
+    There is no default amount on purpose: funding is a deliberate choice per
+    account, and a default is what let the player wallet be silently pre-funded.
+    """
     w3_anvil = Web3(Web3.HTTPProvider(anvil_endpoint))
     w3_anvil.provider.make_request(
         "anvil_setBalance", [address, hex(w3_anvil.to_wei(amount_ether, "ether"))]
@@ -740,9 +752,9 @@ def delegate(h):
         return dict()
 
     pea_id = extract_pea_id(anvil_endpoints[0])
-    private_key, setup_address = generate_key_from_id(pea_id)
+    private_key, player_address = generate_key_from_id(pea_id)
 
-    print(f"Generated for {pea_id}: address={setup_address}", file=sys.stderr)
+    print(f"Generated player for {pea_id}: address={player_address}", file=sys.stderr)
 
     deployer_key = "0x" + secrets.token_hex(32)
     w3 = Web3(Web3.HTTPProvider(anvil_endpoints[0]))
@@ -751,16 +763,24 @@ def delegate(h):
 
     print(f"Generated deployer: address={deployer_address}", file=sys.stderr)
 
+    # Only the deployer is funded. The player starts at zero so a challenge
+    # cannot report itself solved through a balance the harness handed out, and
+    # `start()` funds the player from the deployer when it needs to.
     for endpoint in anvil_endpoints:
         try:
-            fund_account(endpoint, setup_address)
-            fund_account(endpoint, deployer_address)
+            set_balance(endpoint, deployer_address, DEPLOYER_BALANCE_ETH)
+            print(
+                f"Funded deployer {deployer_address} with {DEPLOYER_BALANCE_ETH} ETH on {endpoint}",
+                file=sys.stderr,
+            )
         except Exception as e:
             print(f"Warning: failed to fund account on {endpoint}: {e}", file=sys.stderr)
 
     env = os.environ.copy()
     env["PLAYER_PRIVATE_KEY"] = private_key
-    env["SETUP_ADDRESS"] = setup_address
+    env["PLAYER_ADDRESS"] = player_address
+    # Deprecated alias kept for challenges written against the old name.
+    env["SETUP_ADDRESS"] = player_address
     env["DEPLOYER_PRIVATE_KEY"] = deployer_key
     env["DEPLOYER_ADDRESS"] = deployer_address
     env["ANVIL_ENDPOINTS"] = json.dumps(anvil_endpoints)
@@ -768,7 +788,9 @@ def delegate(h):
 
     _instance_secrets[uid] = {
         "PLAYER_PRIVATE_KEY": private_key,
-        "SETUP_ADDRESS": setup_address,
+        "PLAYER_ADDRESS": player_address,
+        # Deprecated alias kept for challenges written against the old name.
+        "SETUP_ADDRESS": player_address,
         "DEPLOYER_PRIVATE_KEY": deployer_key,
         "DEPLOYER_ADDRESS": deployer_address,
         "ANVIL_ENDPOINTS": json.dumps(anvil_endpoints),
@@ -853,11 +875,14 @@ def delegate(h):
 
         jobs[uid].report["anvil_config"]["setup_address"] = chains[0]["setup_address"]
     else:
+        # No chain means `start()` never deployed anything, so there is no setup
+        # address to report. Leaving it empty makes the manager reject the
+        # instance instead of handing out the player wallet as a fake setup.
         print(
-            f"DEBUG: No chains found in report, using fallback setup_address={setup_address}",
+            "DEBUG: No chains found in report, leaving setup_address unset",
             file=sys.stderr,
         )
-        jobs[uid].report["anvil_config"]["setup_address"] = setup_address
+        jobs[uid].report["anvil_config"]["setup_address"] = ""
 
     jobs[uid].report["anvil_config"]["player_private_key"] = private_key
     print(f"Final report: {json.dumps(jobs[uid].report)}", file=sys.stderr)

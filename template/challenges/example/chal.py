@@ -74,17 +74,19 @@ def start() -> Dict:
     anvil_endpoints = json.loads(os.environ["ANVIL_ENDPOINTS"])
     chain_ids = json.loads(os.environ["CHAIN_IDS"])
     player_private_key = os.environ["PLAYER_PRIVATE_KEY"]
-    setup_address = os.environ["SETUP_ADDRESS"]
+    # The harness derives the player key from the pea id, so the address it
+    # exports is the same one `from_key(player_private_key)` would give.
+    player_address = os.environ.get("PLAYER_ADDRESS") or os.environ["SETUP_ADDRESS"]
     deployer_private_key = os.environ["DEPLOYER_PRIVATE_KEY"]
 
     result_chains = []
 
     for idx, (endpoint, chain_id) in enumerate(zip(anvil_endpoints, chain_ids)):
         w3 = Web3(Web3.HTTPProvider(endpoint))
-        player_account = w3.eth.account.from_key(player_private_key)
         deployer_account = w3.eth.account.from_key(deployer_private_key)
 
-        fund_account(w3, deployer_account, player_account.address, 10 * 10**18)
+        fund_account(w3, deployer_account, player_address, 10 * 10**18)
+        log_debug(f"funded player {player_address} with 10 ETH from the deployer")
 
         contract = deploy_contract(w3, deployer_account, "Setup")
 
@@ -96,7 +98,8 @@ def start() -> Dict:
 
     result = {
         "anvil_config": {
-            "setup_address": setup_address,
+            # The worker fills setup_address from chains[0]["setup_address"],
+            # so it is not reported here.
             "player_private_key": player_private_key,
             "chains": result_chains,
         }
