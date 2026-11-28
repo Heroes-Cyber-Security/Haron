@@ -110,6 +110,23 @@ func buildInstanceResponse(pea types.Pea) map[string]any {
 	return response
 }
 
+// playerIPExtractor recovers the address a player connected from. The manager
+// never faces a player directly. A request walks through the host nginx, then
+// the webui nginx, and only then reaches this process, so the TCP peer of every
+// request is the webui container. Echo 4.16 stopped trusting forwarding headers
+// by default and returns that peer from RealIP(), which turned every player
+// into the same 172.27.x.x address.
+//
+// ExtractIPFromXFFHeader reads X-Forwarded-For from the right and skips the
+// hops it is told to trust, so the answer is the first address that cannot have
+// been written by a client. The default trust list covers loopback, link local
+// and private networks, which is exactly the docker bridge the webui sits on. A
+// forged X-Forwarded-For sent by a player lands to the left of the address the
+// host nginx appended and is never reached.
+func playerIPExtractor() echo.IPExtractor {
+	return echo.ExtractIPFromXFFHeader()
+}
+
 func main() {
 	if err := integration.ValidateConfig(); err != nil {
 		log.Fatalf("main: invalid CTF integration config: %v", err)
@@ -117,6 +134,7 @@ func main() {
 
 	e := echo.New()
 	e.HideBanner = true
+	e.IPExtractor = playerIPExtractor()
 
 	e.Any("/", func(c echo.Context) error {
 		return Jsonify(c, map[string]string{"message": "hello from manager"})
