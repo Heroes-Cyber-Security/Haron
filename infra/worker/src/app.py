@@ -45,11 +45,15 @@ BASE_CACHE_DIR = "/home/ctf/cache"
 CONTRACT_ADDRESS_KEY = "OWNABLE_CONTRACT_ADDRESS"
 ORCHESTRATOR_BASE = os.environ.get("ORCHESTRATOR_BASE", "http://orchestrator:8080")
 # Starting balance handed to the per job deployer. The deployer pays for the
-# challenge deployment and for whatever `start()` forwards to the player, so the
-# amount has to exceed the largest deployment value a challenge uses. The player
-# wallet is deliberately left untouched here: a challenge that wants the player
-# to hold ETH funds it from the deployer inside `start()`.
-DEPLOYER_BALANCE_ETH = 10000
+# challenge deployment, for the gas of that deployment, and for whatever
+# `start()` forwards to the player, so the amount has to exceed the largest
+# deployment value a challenge uses by enough to cover the gas around it. A
+# challenge that deploys with a 10000 ETH value spends its whole balance on the
+# value alone and then cannot pay for gas, which fails the deployment with
+# "Insufficient funds for gas * price + value". The player wallet is deliberately
+# left untouched here: a challenge that wants the player to hold ETH funds it
+# from the deployer inside `start()`.
+DEPLOYER_BALANCE_ETH = 100_000
 
 UV_BINARY = os.environ.get("UV_BINARY", "uv")
 FORGE_BINARY = os.environ.get("FORGE_BINARY", "/home/ctf/.foundry/bin/forge")
@@ -149,6 +153,56 @@ def install_python_requirements(template_dir: str) -> None:
     )
 
 
+def _manifest_remap_prefixes(template_dir: str) -> List[str]:
+    """Returns the import prefixes that `remappings.txt` maps into `lib/`."""
+    remappings_path = os.path.join(template_dir, "remappings.txt")
+    if not os.path.exists(remappings_path):
+        return []
+
+    prefixes = []
+    with open(remappings_path, "r") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            prefixes.append(line.split("=", 1)[0])
+    return prefixes
+
+
+def _dangling_imports(template_dir: str) -> List[str]:
+    """Returns the imports that resolve through a remapping into nothing.
+
+    foundry applies `remappings.txt` as committed, so a package that maps
+    `@openzeppelin/contracts/` into `lib/openzeppelin-contracts/contracts/` but
+    ships neither the file nor an installable dependency builds a tree with
+    dangling imports. Those imports are the reliable signal that the challenge
+    expected a library the archive did not carry.
+    """
+    prefixes = _manifest_remap_prefixes(template_dir)
+    if not prefixes:
+        return []
+
+    source_dir = os.path.join(template_dir, "src")
+    if not os.path.isdir(source_dir):
+        return []
+
+    found = []
+    for root, _dirs, files in os.walk(source_dir):
+        for name in files:
+            if not name.endswith(".sol"):
+                continue
+            try:
+                with open(os.path.join(root, name), "r") as handle:
+                    text = handle.read()
+            except OSError:
+                continue
+            for match in re.finditer(r"""import[^;]*?["']([^"'\n]+)["']""", text):
+                target = match.group(1)
+                if any(target.startswith(prefix) for prefix in prefixes):
+                    found.append(target)
+    return found
+
+
 def prepare_solidity(template_dir: str) -> None:
     """Installs Solidity dependencies and warms the build once per challenge.
 
@@ -156,7 +210,8 @@ def prepare_solidity(template_dir: str) -> None:
     once and shared by every instance. The warm build fills `out` and `cache`,
     which turns an instance's own `forge build` into a cache hit. Failure is not
     fatal: a challenge with no dependencies still deploys, it just compiles on
-    its own.
+    its own. When the package imports a library it does not carry, preparation
+    says so instead of leaving the failure to the first player.
     """
     if not os.path.exists(os.path.join(template_dir, "foundry.toml")):
         return
@@ -165,6 +220,15 @@ def prepare_solidity(template_dir: str) -> None:
         _run_prepare_command([FORGE_BINARY, "install", "--no-git"], cwd=template_dir)
         _run_prepare_command([FORGE_BINARY, "build"], cwd=template_dir)
     except Exception as exc:
+        missing = _dangling_imports(template_dir)
+        if missing:
+            libraries = sorted({item.split("/")[0] for item in missing})
+            print(
+                f"prepare: {template_dir} imports {', '.join(libraries)} but the "
+                "package carries no library for it. Vendor the dependency into "
+                "the challenge package, or the build cannot succeed.",
+                file=sys.stderr,
+            )
         print(f"prepare: forge step skipped for {template_dir}: {exc}", file=sys.stderr)
 
 
