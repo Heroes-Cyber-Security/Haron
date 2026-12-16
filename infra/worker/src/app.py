@@ -19,7 +19,6 @@ import threading
 import traceback
 import urllib.request
 import uuid
-import venv
 import zipfile
 from contextlib import contextmanager, redirect_stderr
 from typing import Callable, Dict, List, Tuple, Union
@@ -51,6 +50,20 @@ ORCHESTRATOR_BASE = os.environ.get("ORCHESTRATOR_BASE", "http://orchestrator:808
 # wallet is deliberately left untouched here: a challenge that wants the player
 # to hold ETH funds it from the deployer inside `start()`.
 DEPLOYER_BALANCE_ETH = 10000
+
+UV_BINARY = os.environ.get("UV_BINARY", "uv")
+FORGE_BINARY = os.environ.get("FORGE_BINARY", "/home/ctf/.foundry/bin/forge")
+
+# Directories the challenge template owns for every instance. The venv is
+# shared through a symlink: it is not relocatable, so every instance runs the
+# one built at prepare time. `lib`, `out` and `cache` are hardlinked instead of
+# symlinked, because foundry records the resolved path of its libraries in
+# `cache/solidity-files-cache.json` and a symlink changes that path, which
+# invalidates the cache and forces every instance to rebuild. Hardlinks keep
+# the path identical, keep the warm cache valid, and still cost no disk space.
+SHARED_DIRS = (".venv", "lib")
+COPIED_DIRS = ("out", "cache")
+TEMPLATE_ONLY_DIRS = SHARED_DIRS + COPIED_DIRS
 
 jobs: Dict[str, "Job"] = {}
 active_jobs = set()
@@ -89,8 +102,74 @@ def shared_python(h: str) -> str:
     return os.path.join(challenge_template_dir(h), ".venv", "bin", "python")
 
 
+def _run_prepare_command(cmd: List[str], cwd: str, timeout: int = 300) -> None:
+    """Runs one preparation command, surfacing its output only when it fails."""
+    try:
+        result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print(f"prepare: {' '.join(cmd)} timed out after {timeout}s", file=sys.stderr)
+        raise
+
+    if result.returncode != 0:
+        print(f"prepare: {' '.join(cmd)} failed with {result.returncode}", file=sys.stderr)
+        if result.stdout:
+            print(result.stdout, file=sys.stderr)
+        if result.stderr:
+            print(result.stderr, file=sys.stderr)
+        raise subprocess.CalledProcessError(result.returncode, cmd)
+
+    if result.stderr:
+        print(result.stderr, file=sys.stderr)
+
+
+def install_python_requirements(template_dir: str) -> None:
+    """Builds the challenge venv with uv and installs its requirements.
+
+    uv creates the environment without pip and resolves the requirements
+    itself, so the challenge pays for one dependency download per hash instead
+    of one per player.
+    """
+    venv_dir = os.path.join(template_dir, ".venv")
+    subprocess.run(
+        [UV_BINARY, "venv", "--clear", "--python", sys.executable, venv_dir],
+        cwd=template_dir,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    interpreter = os.path.join(venv_dir, "bin", "python")
+    requirements_path = os.path.join(template_dir, "requirements.txt")
+    subprocess.run(
+        [UV_BINARY, "pip", "install", "--python", interpreter, "-r", requirements_path],
+        cwd=template_dir,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+
+def prepare_solidity(template_dir: str) -> None:
+    """Installs Solidity dependencies and warms the build once per challenge.
+
+    `forge install` runs in the template, so the clone and its `lib/` are paid
+    once and shared by every instance. The warm build fills `out` and `cache`,
+    which turns an instance's own `forge build` into a cache hit. Failure is not
+    fatal: a challenge with no dependencies still deploys, it just compiles on
+    its own.
+    """
+    if not os.path.exists(os.path.join(template_dir, "foundry.toml")):
+        return
+
+    try:
+        _run_prepare_command([FORGE_BINARY, "install", "--no-git"], cwd=template_dir)
+        _run_prepare_command([FORGE_BINARY, "build"], cwd=template_dir)
+    except Exception as exc:
+        print(f"prepare: forge step skipped for {template_dir}: {exc}", file=sys.stderr)
+
+
 def prepare_challenge(h: str) -> None:
-    """Extract the package and build the venv once per challenge hash.
+    """Extract the package, build the venv and warm forge once per challenge hash.
 
     The cached template is verified on disk, so a wiped cache or a replaced
     volume is rebuilt instead of leaving every instance pointing at a missing
@@ -114,13 +193,133 @@ def prepare_challenge(h: str) -> None:
     with zipfile.ZipFile(zip_path, "r") as zr:
         zr.extractall(template_dir)
 
-    venv_dir = os.path.join(template_dir, ".venv")
-    venv.create(venv_dir, clear=True, with_pip=True, symlinks=True)
-    pip_executable = os.path.join(venv_dir, "bin", "pip")
-    requirements_path = os.path.join(template_dir, "requirements.txt")
-    subprocess.run([pip_executable, "install", "-r", requirements_path], cwd=template_dir)
+    install_python_requirements(template_dir)
+    prepare_solidity(template_dir)
 
     prepared.add(h)
+
+
+def _extract_instance_source(h: str, work_dir: str) -> None:
+    """Copies the prepared template source into an instance.
+
+    The venv, `lib`, `out` and `cache` belong to the template. Everything else
+    is the challenge source plus the files foundry reads. It is copied from the
+    template rather than re-extracted from the zip so the instance inherits the
+    template's timestamps, which is what lets the copied `cache` match and skip
+    compilation.
+    """
+    template_dir = challenge_template_dir(h)
+    if not os.path.exists(os.path.join(template_dir, "chal.py")):
+        zip_path = challenge_zip_path(h)
+        if not os.path.exists(zip_path):
+            zip_path = os.path.join(template_dir, f"{h}.zip")
+        if not os.path.exists(zip_path):
+            raise FileNotFoundError(f"challenge package missing for {h}")
+
+        with zipfile.ZipFile(zip_path, "r") as zr:
+            for member in zr.namelist():
+                if member.split("/", 1)[0] in TEMPLATE_ONLY_DIRS:
+                    continue
+                zr.extract(member, work_dir)
+        return
+
+    for name in os.listdir(template_dir):
+        if name in TEMPLATE_ONLY_DIRS or name.endswith(".zip"):
+            continue
+        source = os.path.join(template_dir, name)
+        target = os.path.join(work_dir, name)
+        if os.path.isdir(source):
+            shutil.copytree(source, target)
+        else:
+            shutil.copy2(source, target)
+
+
+def link_template_dirs(h: str, work_dir: str) -> None:
+    """Points the instance's `.venv` at the template and hardlinks `lib`."""
+    template_dir = challenge_template_dir(h)
+    for name in SHARED_DIRS:
+        target = os.path.join(template_dir, name)
+        link = os.path.join(work_dir, name)
+        if not os.path.exists(target):
+            continue
+
+        if os.path.islink(link):
+            if os.readlink(link) == target:
+                continue
+            os.unlink(link)
+        elif os.path.exists(link):
+            # The package shipped its own copy, which the template already has.
+            continue
+
+        if name == ".venv" and os.path.isdir(target):
+            os.symlink(target, link)
+            continue
+
+        _hardlink_tree(target, link)
+
+
+def _hardlink_tree(source: str, target: str) -> None:
+    """Recreates a directory at `target` whose files share `source`'s inodes."""
+    if not os.path.isdir(source):
+        return
+
+    os.makedirs(target, exist_ok=True)
+    for entry in os.listdir(source):
+        src_path = os.path.join(source, entry)
+        dst_path = os.path.join(target, entry)
+        if os.path.isdir(src_path):
+            _hardlink_tree(src_path, dst_path)
+            continue
+        try:
+            os.link(src_path, dst_path)
+        except OSError:
+            # A different filesystem or an existing file: fall back to a copy,
+            # which the challenge can still build from.
+            shutil.copy2(src_path, dst_path)
+
+
+def copy_warm_dirs(h: str, work_dir: str) -> None:
+    """Copies the warm `out` and `cache` so the instance's build is cached."""
+    template_dir = challenge_template_dir(h)
+    for name in COPIED_DIRS:
+        source = os.path.join(template_dir, name)
+        target = os.path.join(work_dir, name)
+        if not os.path.isdir(source) or os.path.exists(target):
+            continue
+        try:
+            shutil.copytree(source, target)
+        except OSError as exc:
+            print(f"prepare: unable to copy {name} for {h}: {exc}", file=sys.stderr)
+
+    _align_source_mtimes(work_dir)
+
+
+def _align_source_mtimes(work_dir: str) -> None:
+    """Backdates the copied sources to the cache's recorded mtimes.
+
+    foundry's cache decides staleness from `lastModificationDate` against the
+    file's mtime. Copying resets mtimes to now, which makes a freshly prepared
+    instance look newer than the warm build and forces a recompile. Restoring
+    the recorded timestamp turns that first build into a cache hit.
+    """
+    cache_path = os.path.join(work_dir, "cache", "solidity-files-cache.json")
+    try:
+        with open(cache_path, "r") as handle:
+            cache = json.load(handle)
+    except (OSError, ValueError):
+        return
+
+    for relative, entry in cache.get("files", {}).items():
+        recorded = entry.get("lastModificationDate")
+        if not isinstance(recorded, int):
+            continue
+        path = os.path.join(work_dir, relative)
+        if not os.path.exists(path):
+            continue
+        try:
+            os.utime(path, ns=(recorded * 1_000_000, recorded * 1_000_000))
+        except OSError:
+            continue
 
 
 def prepare_instance(h: str, pea_id: str) -> str:
@@ -134,19 +333,11 @@ def prepare_instance(h: str, pea_id: str) -> str:
     work_dir = instance_dir(h, pea_id)
     os.makedirs(work_dir, exist_ok=True)
 
-    if os.path.exists(os.path.join(work_dir, "chal.py")):
-        return work_dir
+    if not os.path.exists(os.path.join(work_dir, "chal.py")):
+        _extract_instance_source(h, work_dir)
 
-    zip_path = challenge_zip_path(h)
-    if not os.path.exists(zip_path):
-        zip_path = os.path.join(challenge_template_dir(h), f"{h}.zip")
-
-    with zipfile.ZipFile(zip_path, "r") as zr:
-        for member in zr.namelist():
-            # The venv belongs to the shared template, never to an instance.
-            if member.split("/", 1)[0] == ".venv":
-                continue
-            zr.extract(member, work_dir)
+    link_template_dirs(h, work_dir)
+    copy_warm_dirs(h, work_dir)
 
     return work_dir
 
@@ -257,17 +448,7 @@ def ensure_instance_source(h: str, pea_id: str) -> str:
     if os.path.exists(os.path.join(work_dir, "chal.py")):
         return work_dir
 
-    zip_path = challenge_zip_path(h)
-    if not os.path.exists(zip_path):
-        zip_path = os.path.join(challenge_template_dir(h), f"{h}.zip")
-    if not os.path.exists(zip_path):
-        raise FileNotFoundError(f"challenge package missing for {h}")
-
-    with zipfile.ZipFile(zip_path, "r") as zr:
-        for member in zr.namelist():
-            if member.split("/", 1)[0] == ".venv":
-                continue
-            zr.extract(member, work_dir)
+    _extract_instance_source(h, work_dir)
 
     return work_dir
 
