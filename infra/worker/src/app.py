@@ -203,21 +203,99 @@ def _dangling_imports(template_dir: str) -> List[str]:
     return found
 
 
+def _declared_dependencies(template_dir: str) -> Tuple[List[str], List[str]]:
+    """Splits `[dependencies]` into installable git specs and registry-only names.
+
+    foundry accepts a dependency as `"owner/repo@ref"`, which is exactly what
+    `forge install` takes, so those values are returned verbatim. A bare
+    version such as `"5.7.0"` belongs to the soldeer registry and cannot be
+    installed without a `soldeer.lock`, so those names are reported separately
+    instead of being passed to a tool that would misread them.
+    """
+    manifest_path = os.path.join(template_dir, "foundry.toml")
+    if not os.path.exists(manifest_path):
+        return [], []
+
+    specs = []
+    registry = []
+    in_section = False
+    with open(manifest_path, "r") as handle:
+        for raw in handle:
+            line = raw.split("#", 1)[0].strip()
+            if line.startswith("[") and line.endswith("]"):
+                in_section = line == "[dependencies]"
+                continue
+            if not in_section or not line or "=" not in line:
+                continue
+            name, value = (part.strip() for part in line.split("=", 1))
+            value = value.strip("\"'")
+            if not value:
+                continue
+            if "/" in value:
+                specs.append(value)
+            else:
+                registry.append(name)
+    return specs, registry
+
+
+def _install_dependencies(template_dir: str) -> None:
+    """Resolves a challenge's libraries on the server from its manifest.
+
+    The package does not have to carry `lib/`, which keeps archives small and
+    keeps a challenge from drifting from the version it declares. Which tool
+    runs depends on how the challenge pinned itself. A `soldeer.lock` means the
+    project manages dependencies through soldeer, so `forge soldeer install`
+    reads that lock and fetches exactly what it pins. Otherwise the git specs in
+    `[dependencies]` are installed with `forge install`.
+
+    The specs are always passed explicitly as arguments. A bare `forge install`
+    does read `[dependencies]`, but it only understands the registry form, so a
+    git spec declared there fails with `has no url`.
+    """
+    soldeer_lock = os.path.join(template_dir, "soldeer.lock")
+    if os.path.exists(soldeer_lock):
+        _run_prepare_command([FORGE_BINARY, "soldeer", "install"], cwd=template_dir)
+        return
+
+    specs, registry = _declared_dependencies(template_dir)
+    if registry:
+        print(
+            f"prepare: {template_dir} declares {', '.join(registry)} as a registry "
+            "version but ships no soldeer.lock, so the server cannot pin it. "
+            'Declare it as "owner/repo@ref" or commit a soldeer.lock.',
+            file=sys.stderr,
+        )
+    if not specs:
+        # Nothing installable declared means nothing to fetch, which is a normal
+        # standalone challenge.
+        return
+
+    # `forge install` refuses to run outside a git repository, since it wants to
+    # record the dependency as a submodule. The template is a plain directory,
+    # so give it a throwaway repository. Nothing here needs the history.
+    subprocess.run(["git", "init", "-q", "."], cwd=template_dir, capture_output=True, check=False)
+    _run_prepare_command(
+        [FORGE_BINARY, "install", "--no-git", "--shallow", *specs], cwd=template_dir
+    )
+
+
 def prepare_solidity(template_dir: str) -> None:
     """Installs Solidity dependencies and warms the build once per challenge.
 
-    `forge install` runs in the template, so the clone and its `lib/` are paid
-    once and shared by every instance. The warm build fills `out` and `cache`,
-    which turns an instance's own `forge build` into a cache hit. Failure is not
+    Dependencies come from the manifest rather than from the package, so an
+    author ships `foundry.toml` and `src/` and the server fetches the libraries.
+    The install runs in the template, so the clone and its `lib/` are paid once
+    and shared by every instance. The warm build fills `out` and `cache`, which
+    turns an instance's own `forge build` into a cache hit. Failure is not
     fatal: a challenge with no dependencies still deploys, it just compiles on
-    its own. When the package imports a library it does not carry, preparation
-    says so instead of leaving the failure to the first player.
+    its own. When the package imports a library the manifest never declared,
+    preparation says so instead of leaving the failure to the first player.
     """
     if not os.path.exists(os.path.join(template_dir, "foundry.toml")):
         return
 
     try:
-        _run_prepare_command([FORGE_BINARY, "install", "--no-git"], cwd=template_dir)
+        _install_dependencies(template_dir)
         _run_prepare_command([FORGE_BINARY, "build"], cwd=template_dir)
     except Exception as exc:
         missing = _dangling_imports(template_dir)
@@ -225,8 +303,9 @@ def prepare_solidity(template_dir: str) -> None:
             libraries = sorted({item.split("/")[0] for item in missing})
             print(
                 f"prepare: {template_dir} imports {', '.join(libraries)} but the "
-                "package carries no library for it. Vendor the dependency into "
-                "the challenge package, or the build cannot succeed.",
+                "package carries no library for it and foundry.toml declares no "
+                "dependency that provides it. Add the dependency to "
+                "[dependencies], or vendor it into lib/.",
                 file=sys.stderr,
             )
         print(f"prepare: forge step skipped for {template_dir}: {exc}", file=sys.stderr)
