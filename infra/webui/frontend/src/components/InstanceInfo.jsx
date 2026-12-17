@@ -1,9 +1,9 @@
 import { FastForwardIcon } from '@phosphor-icons/react/dist/csr/FastForward';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { apiClient } from '../lib/api';
 import { copyToClipboard } from '../lib/clipboard';
 import Notification from './Notification';
-import TimeTravelControl from './TimeTravelControl';
+import TimeTravelControl, { formatOption } from './TimeTravelControl';
 
 const BASE_RPC_URL = import.meta.env.VITE_RPC_BASE_URL ?? `http://${window.location.host}`;
 
@@ -11,6 +11,8 @@ const InstanceInfo = ({ accessToken, instance, setInstance }) => {
   const [selectedChainIndex, setSelectedChainIndex] = useState(0);
   const [timeTravelPending, setTimeTravelPending] = useState(false);
   const [timeTravelError, setTimeTravelError] = useState('');
+  const [toast, setToast] = useState({ message: '', id: 0 });
+  const closeToast = useCallback(() => setToast((current) => ({ ...current, message: '' })), []);
 
   const isMultiChain = instance.chains && instance.chains.length > 1;
 
@@ -36,10 +38,20 @@ const InstanceInfo = ({ accessToken, instance, setInstance }) => {
       );
       if (data.error) {
         setTimeTravelError(data.error);
-      } else if (action === 'fastforward') {
-        setInstance((current) =>
-          current.id === id ? { ...current, fastforward: value } : current,
-        );
+      } else {
+        if (action === 'fastforward') {
+          setInstance((current) =>
+            current.id === id ? { ...current, fastforward: value } : current,
+          );
+        }
+        const amount = formatOption(value).toLowerCase();
+        const message =
+          action === 'skip'
+            ? `Skipped ${amount}!`
+            : action === 'rewind'
+              ? `Rewound ${amount}!`
+              : `Fast-forward set to ${value}!`;
+        setToast((current) => ({ message, id: current.id + 1 }));
       }
     } catch {
       setTimeTravelError('Time travel request failed');
@@ -117,6 +129,7 @@ const InstanceInfo = ({ accessToken, instance, setInstance }) => {
       <div className='instance_body_disabled'>
         <span>Instance not started</span>
       </div>
+      <Notification key={toast.id} message={toast.message} toast onClose={closeToast} />
       <Notification
         message={timeTravelError}
         isFlag={false}

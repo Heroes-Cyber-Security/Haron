@@ -1,12 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import '../styles/notification.scss';
 
-const Notification = ({ message, isFlag, onClose, onCopy }) => {
+const Notification = ({ message, isFlag, onClose, onCopy, toast = false }) => {
   const [isCopied, setCopied] = useState(false);
 
+  useEffect(() => {
+    if (!toast || !message) return;
+    const timeout = setTimeout(onClose, 3500);
+    return () => clearTimeout(timeout);
+  }, [toast, message, onClose]);
+
   if (!message) return null;
+
+  if (toast) {
+    return createPortal(
+      <div className='notification_toast' role='status' aria-live='polite'>
+        {message}
+      </div>,
+      document.body,
+    );
+  }
 
   const handleCopy = async () => {
     if (onCopy) {

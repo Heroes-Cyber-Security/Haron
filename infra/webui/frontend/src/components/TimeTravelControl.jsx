@@ -10,7 +10,7 @@ const durationUnits = {
   ns: 'Nanosecond',
 };
 
-const formatOption = (option) => {
+export const formatOption = (option) => {
   const blocks = /^0*([1-9][0-9]*)(?:blocks?|b)$/.exec(option);
   if (blocks) {
     const [, count] = blocks;
