@@ -1,10 +1,16 @@
+import { FastForwardIcon } from '@phosphor-icons/react/dist/csr/FastForward';
 import { useState } from 'react';
+import { apiClient } from '../lib/api';
 import { copyToClipboard } from '../lib/clipboard';
+import Notification from './Notification';
+import TimeTravelControl from './TimeTravelControl';
 
 const BASE_RPC_URL = import.meta.env.VITE_RPC_BASE_URL ?? `http://${window.location.host}`;
 
-const InstanceInfo = ({ instance }) => {
+const InstanceInfo = ({ accessToken, instance, setInstance }) => {
   const [selectedChainIndex, setSelectedChainIndex] = useState(0);
+  const [timeTravelPending, setTimeTravelPending] = useState(false);
+  const [timeTravelError, setTimeTravelError] = useState('');
 
   const isMultiChain = instance.chains && instance.chains.length > 1;
 
@@ -13,6 +19,34 @@ const InstanceInfo = ({ instance }) => {
   const rpcUrl = currentChain?.rpc ?? `${BASE_RPC_URL}/eth/${instance.id ?? ''}`;
   const setupAddress = currentChain?.setup_address ?? instance.setup_address ?? '';
   const playerPrivateKey = instance.player_private_key ?? '';
+  const { rewinds = [], fastforward = ['1x'], skips = [] } = instance.timeTravel ?? {};
+  const showFastForward = fastforward.some((speed) => speed !== '1x');
+  const hasTimeTravel =
+    !!instance.id && (rewinds.length > 0 || showFastForward || skips.length > 0);
+
+  const handleTimeTravel = async (action, value) => {
+    if (!instance.id || timeTravelPending || !value) return;
+    const id = instance.id;
+    setTimeTravelPending(true);
+    try {
+      const { data } = await apiClient.post(
+        '/time_travel',
+        { instance_id: id, action, value },
+        { headers: { Token: accessToken } },
+      );
+      if (data.error) {
+        setTimeTravelError(data.error);
+      } else if (action === 'fastforward') {
+        setInstance((current) =>
+          current.id === id ? { ...current, fastforward: value } : current,
+        );
+      }
+    } catch {
+      setTimeTravelError('Time travel request failed');
+    } finally {
+      setTimeTravelPending(false);
+    }
+  };
 
   return (
     <div className='instance_container' disabled={!instance.id}>
@@ -31,6 +65,36 @@ const InstanceInfo = ({ instance }) => {
           </select>
         )}
       </div>
+      {hasTimeTravel && (
+        <div className='time_travel_controls'>
+          {rewinds.length > 0 && (
+            <TimeTravelControl
+              label='Rewind'
+              options={rewinds}
+              disabled={timeTravelPending}
+              onChange={(value) => handleTimeTravel('rewind', value)}
+            />
+          )}
+          {showFastForward && (
+            <TimeTravelControl
+              label='Fast-forward'
+              icon={<FastForwardIcon size={20} />}
+              options={fastforward}
+              value={instance.fastforward ?? '1x'}
+              disabled={timeTravelPending}
+              onChange={(value) => handleTimeTravel('fastforward', value)}
+            />
+          )}
+          {skips.length > 0 && (
+            <TimeTravelControl
+              label='Skip'
+              options={skips}
+              disabled={timeTravelPending}
+              onChange={(value) => handleTimeTravel('skip', value)}
+            />
+          )}
+        </div>
+      )}
       <div className='instance_body_container'>
         <div className='instance_body'>
           <label htmlFor='rpcUrl'>RPC</label>
@@ -53,6 +117,11 @@ const InstanceInfo = ({ instance }) => {
       <div className='instance_body_disabled'>
         <span>Instance not started</span>
       </div>
+      <Notification
+        message={timeTravelError}
+        isFlag={false}
+        onClose={() => setTimeTravelError('')}
+      />
     </div>
   );
 };

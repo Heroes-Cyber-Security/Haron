@@ -1,10 +1,8 @@
-import { FastForwardIcon } from '@phosphor-icons/react/dist/csr/FastForward';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../lib/api';
 import { copyToClipboard } from '../lib/clipboard';
 import Markdown from './Markdown';
 import Notification from './Notification';
-import TimeTravelControl from './TimeTravelControl';
 
 const ChallengePanel = ({
   account,
@@ -19,7 +17,6 @@ const ChallengePanel = ({
   const [challenges, setChallenges] = useState([]);
   const [readmes, setReadmes] = useState([]);
   const [timeTravels, setTimeTravels] = useState({});
-  const [timeTravelPending, setTimeTravelPending] = useState(false);
   const [notification, setNotification] = useState({ message: '', isFlag: false });
 
   useEffect(() => {
@@ -39,11 +36,6 @@ const ChallengePanel = ({
       setReadme(data.readmes[0]);
     })();
   }, []);
-
-  const { rewinds = [], fastforward = ['1x'], skips = [] } = timeTravels[challengeHash] ?? {};
-  const showFastForward = fastforward.some((speed) => speed !== '1x');
-  const hasTimeTravel = rewinds.length > 0 || showFastForward || skips.length > 0;
-  const timeTravelDisabled = !instance.id || timeTravelPending;
 
   if (!account.name) {
     return (
@@ -92,6 +84,7 @@ const ChallengePanel = ({
         player_private_key: `0x${data.player_private_key}`,
         chains: data.chains ?? [],
         fastforward: data.fastforward ?? '1x',
+        timeTravel: timeTravels[challengeHash],
       }));
     } catch {
       setInstance((x) => ({
@@ -151,30 +144,6 @@ const ChallengePanel = ({
     });
   };
 
-  const handleTimeTravel = async (action, value) => {
-    if (timeTravelDisabled || !value) return;
-    const id = instance.id;
-    setTimeTravelPending(true);
-    try {
-      const { data } = await apiClient.post(
-        '/time_travel',
-        { instance_id: id, action, value },
-        { headers: { Token: account.accessToken } },
-      );
-      if (data.error) {
-        setNotification({ message: data.error, isFlag: false });
-      } else if (action === 'fastforward') {
-        setInstance((current) =>
-          current.id === id ? { ...current, fastforward: value } : current,
-        );
-      }
-    } catch {
-      setNotification({ message: 'Time travel request failed', isFlag: false });
-    } finally {
-      setTimeTravelPending(false);
-    }
-  };
-
   const handleCopyFlag = async () => {
     await copyToClipboard(notification.message);
   };
@@ -223,36 +192,6 @@ const ChallengePanel = ({
               disabled={!instance.id || !!instance.loading}
               onClick={handleFlag}
             />
-            {hasTimeTravel && (
-              <div className='time_travel_controls'>
-                {rewinds.length > 0 && (
-                  <TimeTravelControl
-                    label='Rewind'
-                    options={rewinds}
-                    disabled={timeTravelDisabled}
-                    onChange={(value) => handleTimeTravel('rewind', value)}
-                  />
-                )}
-                {showFastForward && (
-                  <TimeTravelControl
-                    label='Fast-forward'
-                    icon={<FastForwardIcon size={20} />}
-                    options={fastforward}
-                    value={instance.fastforward ?? '1x'}
-                    disabled={timeTravelDisabled}
-                    onChange={(value) => handleTimeTravel('fastforward', value)}
-                  />
-                )}
-                {skips.length > 0 && (
-                  <TimeTravelControl
-                    label='Skip'
-                    options={skips}
-                    disabled={timeTravelDisabled}
-                    onChange={(value) => handleTimeTravel('skip', value)}
-                  />
-                )}
-              </div>
-            )}
           </form>
         </div>
       </div>

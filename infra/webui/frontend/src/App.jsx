@@ -99,7 +99,11 @@ const App = () => {
         </div>
         <div className='div2'></div>
         <div className='div3' style={{ padding: '0' }}>
-          <InstanceInfo instance={instance} />
+          <InstanceInfo
+            accessToken={account.accessToken}
+            instance={instance}
+            setInstance={setInstance}
+          />
         </div>
         <div className='div4' style={{ padding: '0' }}>
           <Authentication
