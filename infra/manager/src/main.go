@@ -242,8 +242,17 @@ func main() {
 		}
 
 		if err := interop.DelegateJob(challengeHash, &pea); err != nil {
+			interop.Stop(pea)
+			interop.StopJob(pea)
 			log.Printf("main: DelegateJob failed: %v", err)
 			return Jsonify(c, map[string]any{"error": err.Error()})
+		}
+
+		if err := interop.FinishSetup(pea, config); err != nil {
+			interop.Stop(pea)
+			interop.StopJob(pea)
+			log.Printf("main: failed to start interval mining: %v", err)
+			return Jsonify(c, map[string]any{"error": "Failed to start interval mining"})
 		}
 
 		if len(config.TimeTravel.Rewinds) > 0 {
@@ -261,7 +270,7 @@ func main() {
 
 		timeoutManager.Register(accessToken, config.TimeoutMinutes)
 
-		integration.NotifyPeaCreationTelegram(pea, playerIP)
+		integration.NotifyPeaCreationTelegram(pea, playerIP, player.Name)
 
 		return Jsonify(c, buildInstanceResponse(pea))
 	})
@@ -315,7 +324,7 @@ func main() {
 		}
 
 		flag := GenerateFlag(pea)
-		integration.NotifyFlagTelegram(pea, playerIP, flag)
+		integration.NotifyFlagTelegram(pea, playerIP, player.Name, flag)
 
 		timeoutManager.Cancel(accessToken)
 

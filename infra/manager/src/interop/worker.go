@@ -129,8 +129,6 @@ func EnsureChallengeUploaded(challengeHash string) {
 }
 
 func DelegateJob(challengeHash string, pea *types.Pea) error {
-	EnsureChallengeUploaded(challengeHash)
-
 	endpointsJSON, _ := json.Marshal(pea.GetAnvilEndpoints())
 	queryParams := url.Values{}
 	queryParams.Set("anvil_endpoints", string(endpointsJSON))

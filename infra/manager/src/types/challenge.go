@@ -42,9 +42,9 @@ type ChallengeConfig struct {
 type ChainConfig struct {
 	ChainId uint64 `yaml:"chainId"`
 	Name    string `yaml:"name,omitempty"`
-	// BlockTime is the interval mining period in seconds. When omitted it
-	// defaults to DefaultBlockTime. An explicit 0 means the node mines on
-	// demand instead of on an interval.
+	// BlockTime is the interval mining period in seconds. When omitted,
+	// setup mines immediately and gameplay uses DefaultBlockTime. An explicit
+	// 0 means the node always mines on demand.
 	BlockTime *uint64 `yaml:"block_time,omitempty"`
 	// TxOrder selects how the node sorts its mempool. When omitted or
 	// unrecognised it falls back to DefaultTxOrder.
@@ -83,7 +83,7 @@ func (c ChainConfig) EffectiveTxOrder() string {
 	return c.TxOrder
 }
 
-// NormalizedChains returns the configured chains with per-chain defaults
+// NormalizedChains returns the configured chains with transaction ordering defaults
 // applied. When no chains are configured it returns a single default chain.
 func (c *ChallengeConfig) NormalizedChains() []ChainConfig {
 	if len(c.Chains) == 0 {
@@ -93,8 +93,6 @@ func (c *ChallengeConfig) NormalizedChains() []ChainConfig {
 	chains := make([]ChainConfig, len(c.Chains))
 	copy(chains, c.Chains)
 	for i := range chains {
-		blockTime := chains[i].EffectiveBlockTime()
-		chains[i].BlockTime = &blockTime
 		chains[i].TxOrder = chains[i].EffectiveTxOrder()
 	}
 	return chains

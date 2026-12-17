@@ -1,11 +1,13 @@
 package interop
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"blockchain.hanz.dev/manager/types"
 	"github.com/ddo/rq"
@@ -31,7 +33,11 @@ func DeployQuery(chains []types.ChainConfig, challenge string) url.Values {
 	txOrders := make([]string, len(chains))
 	for i, chain := range chains {
 		ids[i] = strconv.FormatUint(chain.ChainId, 10)
-		blockTimes[i] = strconv.FormatUint(chain.EffectiveBlockTime(), 10)
+		// Mine setup transactions immediately unless the author specified a cadence.
+		blockTimes[i] = "0"
+		if chain.BlockTime != nil {
+			blockTimes[i] = strconv.FormatUint(*chain.BlockTime, 10)
+		}
 		txOrders[i] = chain.EffectiveTxOrder()
 	}
 
@@ -73,6 +79,50 @@ func Deploy(pea types.Pea, config *types.ChallengeConfig) error {
 		return fmt.Errorf("orchestrator returned status %d", res.StatusCode)
 	}
 
+	return nil
+}
+
+var miningClient = &http.Client{Timeout: 5 * time.Second}
+
+// FinishSetup starts the default block timer before checkpointing or publishing
+// the instance. Use the original chain list even if the worker reported a subset.
+func FinishSetup(pea types.Pea, config *types.ChallengeConfig) error {
+	for _, chain := range config.NormalizedChains() {
+		if chain.BlockTime != nil {
+			continue
+		}
+		endpoint := fmt.Sprintf("%s/anvil/%s/%d", ORCHESTRATOR_BASE, pea.Id, chain.ChainId)
+		if err := setIntervalMining(endpoint, chain.EffectiveBlockTime()); err != nil {
+			return fmt.Errorf("chain %d: %w", chain.ChainId, err)
+		}
+	}
+	return nil
+}
+
+func setIntervalMining(endpoint string, seconds uint64) error {
+	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"anvil_setIntervalMining","params":[%d]}`, seconds)
+	res, err := miningClient.Post(endpoint, "application/json", strings.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("mining RPC returned %s", res.Status)
+	}
+	// Anvil returns a null result on success. A JSON-RPC error can also be HTTP 200.
+	var reply struct {
+		Result json.RawMessage           `json:"result"`
+		Error  *struct{ Message string } `json:"error"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&reply); err != nil {
+		return err
+	}
+	if reply.Error != nil {
+		return fmt.Errorf("mining RPC failed: %s", reply.Error.Message)
+	}
+	if reply.Result == nil {
+		return fmt.Errorf("missing mining RPC result")
+	}
 	return nil
 }
 
