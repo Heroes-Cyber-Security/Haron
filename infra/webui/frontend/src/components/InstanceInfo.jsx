@@ -65,6 +65,25 @@ const InstanceInfo = ({ accessToken, instance, setInstance }) => {
           </select>
         )}
       </div>
+      <div className='instance_body_container'>
+        <div className='instance_body'>
+          <label htmlFor='rpcUrl'>RPC</label>
+          <div>
+            <input value={rpcUrl} disabled={true} />
+            <input type='submit' value='Copy' onClick={() => copyToClipboard(rpcUrl)} />
+          </div>
+          <label htmlFor='setupAddress'>Setup Address</label>
+          <div>
+            <input value={setupAddress} disabled={true} />
+            <input type='submit' value='Copy' onClick={() => copyToClipboard(setupAddress)} />
+          </div>
+          <label htmlFor='privateKey'>Player Private Key</label>
+          <div>
+            <input value={playerPrivateKey} disabled={true} />
+            <input type='submit' value='Copy' onClick={() => copyToClipboard(playerPrivateKey)} />
+          </div>
+        </div>
+      </div>
       {hasTimeTravel && (
         <div className='time_travel_controls'>
           {rewinds.length > 0 && (
@@ -95,25 +114,6 @@ const InstanceInfo = ({ accessToken, instance, setInstance }) => {
           )}
         </div>
       )}
-      <div className='instance_body_container'>
-        <div className='instance_body'>
-          <label htmlFor='rpcUrl'>RPC</label>
-          <div>
-            <input value={rpcUrl} disabled={true} />
-            <input type='submit' value='Copy' onClick={() => copyToClipboard(rpcUrl)} />
-          </div>
-          <label htmlFor='setupAddress'>Setup Address</label>
-          <div>
-            <input value={setupAddress} disabled={true} />
-            <input type='submit' value='Copy' onClick={() => copyToClipboard(setupAddress)} />
-          </div>
-          <label htmlFor='privateKey'>Player Private Key</label>
-          <div>
-            <input value={playerPrivateKey} disabled={true} />
-            <input type='submit' value='Copy' onClick={() => copyToClipboard(playerPrivateKey)} />
-          </div>
-        </div>
-      </div>
       <div className='instance_body_disabled'>
         <span>Instance not started</span>
       </div>
