@@ -143,41 +143,45 @@ def genesis() -> Optional[Dict]:
     return None
 
 
-def on_new_block():
+def on_new_block(chain_id, block, *, instance):
     """
     Triggered every time a new block has been mined.
 
-    Accepts 0, 1, or 2 parameters: (), (chain_id), or (chain_id, block) where
-    block carries number/hash/parentHash/timestamp/miner/gasLimit/gasUsed.
+    The block carries number, hash, parentHash, timestamp, miner, gasLimit,
+    and gasUsed. Use instance.rpc_for(chain_id) and
+    instance.setup_address_for(chain_id) to look up the chain.
+
+    You can omit the keyword-only instance parameter. The supported positional
+    forms are (), (chain_id), and (chain_id, block).
     """
     pass
 
 
-def on_incoming_tx() -> Tuple[int, str]:
+def on_incoming_tx(chain_id, tx, *, instance) -> Tuple[int, str]:
     """
     Triggered for every transaction a player submits, before it reaches the node.
 
-    Accepts 0, 1, or 2 parameters: (), (chain_id), or (chain_id, tx) where tx
-    carries at least `from`, plus `to`, `value`, `data`, `nonce`, `gas`,
-    `gas_price`, and `hash` when they can be decoded.
+    The transaction carries at least `from`, plus `to`, `value`, `data`,
+    `nonce`, `gas`, `gas_price`, and `hash` when they can be decoded.
+    Use instance.player_address to identify the player's wallet.
+
+    You can omit the keyword-only instance parameter. The supported positional
+    forms are (), (chain_id), and (chain_id, tx).
 
     Returns:
      - int: HTTP status code; 4xx drops the transaction
      - str: Error message relayed to the player when the tx is dropped
 
-    Note: this runs in the worker process, not in the `start()` subprocess, so
-    module-level state set by `start()` is not visible here. Use the environment
-    or recompute what you need.
+    This hook runs in the worker process. Use instance or the chain to read
+    setup data produced by the separate start() process.
     """
     return 200, ""
 
 
-def on_tx():
+def on_tx(chain_id, tx, *, instance):
     """
-    Shorthand for on_new_block plus a per-transaction loop.
-
-    Called once for every successfully mined transaction, with the same
-    argument convention as on_incoming_tx.
+    Called once for every successfully mined transaction. Argument forms
+    match on_incoming_tx, including optional keyword-only instance.
     """
     pass
 
