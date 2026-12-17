@@ -45,9 +45,12 @@ func DeployQuery(chains []types.ChainConfig, challenge string) url.Values {
 	return params
 }
 
-func Deploy(pea types.Pea, chains []types.ChainConfig) error {
+func Deploy(pea types.Pea, config *types.ChallengeConfig) error {
 	query := ""
-	if params := DeployQuery(chains, pea.ChallengeHash); params != nil {
+	if params := DeployQuery(config.NormalizedChains(), pea.ChallengeHash); params != nil {
+		if rewind := config.TimeMachine.LongestRewind(); rewind > 0 {
+			params.Set("rewind_seconds", strconv.FormatUint(rewind, 10))
+		}
 		query = "?" + params.Encode()
 	}
 

@@ -1,8 +1,10 @@
+import { FastForwardIcon } from '@phosphor-icons/react/dist/csr/FastForward';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../lib/api';
 import { copyToClipboard } from '../lib/clipboard';
 import Markdown from './Markdown';
 import Notification from './Notification';
+import TimeMachineControl from './TimeMachineControl';
 
 const ChallengePanel = ({
   account,
@@ -16,6 +18,8 @@ const ChallengePanel = ({
   const [readme, setReadme] = useState('');
   const [challenges, setChallenges] = useState([]);
   const [readmes, setReadmes] = useState([]);
+  const [timeMachines, setTimeMachines] = useState({});
+  const [timeMachinePending, setTimeMachinePending] = useState(false);
   const [notification, setNotification] = useState({ message: '', isFlag: false });
 
   useEffect(() => {
@@ -29,11 +33,17 @@ const ChallengePanel = ({
 
       setChallenges(data.challenges);
       setReadmes(data.readmes);
+      setTimeMachines(data.timemachine ?? {});
 
       setChallenge(data.challenges[0]);
       setReadme(data.readmes[0]);
     })();
   }, []);
+
+  const { rewinds = [], fastforward = ['1x'], skips = [] } = timeMachines[challengeHash] ?? {};
+  const showFastForward = fastforward.some((speed) => speed !== '1x');
+  const hasTimeMachine = rewinds.length > 0 || showFastForward || skips.length > 0;
+  const timeMachineDisabled = !instance.id || timeMachinePending;
 
   if (!account.name) {
     return (
@@ -69,6 +79,11 @@ const ChallengePanel = ({
       });
 
       const data = res.data;
+      if (data.error) {
+        setNotification({ message: data.error, isFlag: false });
+        setInstance({});
+        return;
+      }
       setInstance((x) => ({
         ...x,
         starting: false,
@@ -76,6 +91,7 @@ const ChallengePanel = ({
         setup_address: data.setup_address,
         player_private_key: `0x${data.player_private_key}`,
         chains: data.chains ?? [],
+        fastforward: data.fastforward ?? '1x',
       }));
     } catch {
       setInstance((x) => ({
@@ -135,6 +151,30 @@ const ChallengePanel = ({
     });
   };
 
+  const handleTimeMachine = async (action, value) => {
+    if (timeMachineDisabled || !value) return;
+    const id = instance.id;
+    setTimeMachinePending(true);
+    try {
+      const { data } = await apiClient.post(
+        '/timemachine',
+        { instance_id: id, action, value },
+        { headers: { Token: account.accessToken } },
+      );
+      if (data.error) {
+        setNotification({ message: data.error, isFlag: false });
+      } else if (action === 'fastforward') {
+        setInstance((current) =>
+          current.id === id ? { ...current, fastforward: value } : current,
+        );
+      }
+    } catch {
+      setNotification({ message: 'Time machine request failed', isFlag: false });
+    } finally {
+      setTimeMachinePending(false);
+    }
+  };
+
   const handleCopyFlag = async () => {
     await copyToClipboard(notification.message);
   };
@@ -148,7 +188,7 @@ const ChallengePanel = ({
       <div className='challenge_panel'>
         <div>
           <div>
-            <select onChange={onChallengeChange} disabled={!!instance.id}>
+            <select onChange={onChallengeChange} disabled={!!instance.id || !!instance.starting}>
               {challenges
                 .filter((x) => x)
                 .map((x) => (
@@ -183,6 +223,36 @@ const ChallengePanel = ({
               disabled={!instance.id || !!instance.loading}
               onClick={handleFlag}
             />
+            {hasTimeMachine && (
+              <div className='time_machine_controls'>
+                {rewinds.length > 0 && (
+                  <TimeMachineControl
+                    label='Rewind'
+                    options={rewinds}
+                    disabled={timeMachineDisabled}
+                    onChange={(value) => handleTimeMachine('rewind', value)}
+                  />
+                )}
+                {showFastForward && (
+                  <TimeMachineControl
+                    label='Fast-forward'
+                    icon={<FastForwardIcon size={20} />}
+                    options={fastforward}
+                    value={instance.fastforward ?? '1x'}
+                    disabled={timeMachineDisabled}
+                    onChange={(value) => handleTimeMachine('fastforward', value)}
+                  />
+                )}
+                {skips.length > 0 && (
+                  <TimeMachineControl
+                    label='Skip'
+                    options={skips}
+                    disabled={timeMachineDisabled}
+                    onChange={(value) => handleTimeMachine('skip', value)}
+                  />
+                )}
+              </div>
+            )}
           </form>
         </div>
       </div>

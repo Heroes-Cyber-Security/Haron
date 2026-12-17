@@ -130,6 +130,7 @@ func isMethodBlocked(method string) bool {
 		"evm_setAutomine":                    true,
 		"anvil_setIntervalMining":            true,
 		"evm_setIntervalMining":              true,
+		"anvil_setMiningPaused":             true,
 		"anvil_increaseTime":                 true,
 		"evm_increaseTime":                   true,
 		"anvil_setNextBlockTimestamp":        true,

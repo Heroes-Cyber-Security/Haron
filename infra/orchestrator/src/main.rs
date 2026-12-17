@@ -2,6 +2,7 @@ mod anvil;
 mod eth;
 mod hooks;
 mod supervisor;
+mod timemachine;
 mod types;
 
 use eth::{http as eth_http, ws as eth_ws};
@@ -77,6 +78,7 @@ struct DeployQuery {
     /// Challenge hash. When present the orchestrator asks the worker for the
     /// challenge's deploy-time hooks (genesis, precompiles, firewall).
     challenge: Option<String>,
+    rewind_seconds: Option<u64>,
 }
 
 /// Splits a comma separated query parameter into trimmed, non-empty values.
@@ -172,8 +174,14 @@ async fn service_deploy(
         std::collections::HashMap::new();
 
     for (chain_id, (block_time, tx_order)) in chain_ids.iter().zip(chain_params) {
-        let config =
+        let mut config =
             anvil::create_config(*chain_id, block_time, tx_order.as_deref(), hooks.as_ref());
+        if let Some(seconds) = query.rewind_seconds {
+            // Keep the requested rewind window plus the block before its cutoff.
+            let history = seconds.div_ceil(block_time.max(1)).saturating_add(2);
+            let history = usize::try_from(history).unwrap_or(usize::MAX);
+            config = config.set_pruned_history(Some(Some(history.max(500))));
+        }
         match spawn_supervised_node(config, *chain_id).await {
             Ok(entry) => {
                 deployed_nodes.insert(*chain_id, entry);
@@ -211,6 +219,7 @@ async fn service_deploy(
         NodeEntry {
             nodes: deployed_nodes,
             screener,
+            time_machine: Default::default(),
         },
     );
 
@@ -500,6 +509,8 @@ async fn main() -> std::io::Result<()> {
             .service(service_deploy)
             .service(stop_node)
             .service(arm_node)
+            .service(timemachine::read_speed)
+            .service(timemachine::change_time)
             .service(forward_eth_json_rpc)
             .service(forward_eth_json_rpc_compat)
             .service(forward_eth_json_rpc_ws)

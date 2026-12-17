@@ -368,7 +368,8 @@ form {
   }
 
   form.control_panel {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0;
 
     > input[type="submit"] {
@@ -398,6 +399,64 @@ form {
         }
       }
     }
+  }
+}
+
+.time_machine_controls {
+  grid-column: 1 / -1;
+  display: flex;
+  margin-top: 1px;
+}
+
+.time_machine_control {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  position: relative;
+  min-width: 0;
+  height: 4em;
+  font-size: 0.833333rem;
+  background: var(--surface-opaque);
+
+  > select {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    height: 100%;
+  }
+
+  &:has(select:disabled) {
+    color: var(--text-primary-dimmed);
+  }
+
+  &:has(select:enabled):hover {
+    background: var(--button-hover);
+    color: var(--bg);
+  }
+
+  &:has(select:enabled):active {
+    background: var(--button-active);
+    color: var(--bg);
+  }
+
+  &:has(select:focus-visible) {
+    outline: 2px solid var(--text-primary);
+    outline-offset: -2px;
+  }
+}
+
+.time_machine_label {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+
+  &::after {
+    content: "";
+    width: 0.4em;
+    height: 0.4em;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    transform: translateY(-0.1em) rotate(45deg);
   }
 }
 

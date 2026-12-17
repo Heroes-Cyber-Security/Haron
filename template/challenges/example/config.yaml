@@ -1,1 +1,6 @@
 flag_template: "flag{example_solved_%>HASH<%}"
+
+timemachine:
+  rewinds: [5m, 10m, 30m]
+  fastforward: [1x, 2x, 4x]
+  skips: [5m, 10m, 30m]

@@ -14,9 +14,10 @@
   "author": "Hanz <hi@hanz.dev>",
   "license": "MIT",
   "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
     "@shikijs/langs": "^4.6.0",
-    "@shikijs/themes": "^4.6.0",
     "@shikijs/rehype": "^4.6.0",
+    "@shikijs/themes": "^4.6.0",
     "axios": "^1.21.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

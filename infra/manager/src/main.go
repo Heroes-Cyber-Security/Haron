@@ -152,6 +152,7 @@ func main() {
 	// Apply rate limiting to sensitive endpoints
 	rateLimited := e.Group("")
 	rateLimited.Use(rateLimitMiddleware)
+	rateLimited.POST("/timemachine", handleTimeMachine)
 
 	// Interface for `webui`
 	rateLimited.POST("/stop", func(c echo.Context) error {
@@ -208,7 +209,13 @@ func main() {
 			if pea.ChallengeHash != challengeHash {
 				return Jsonify(c, map[string]any{"error": "Error: You have existing instance for another challenge"})
 			}
-			return Jsonify(c, buildInstanceResponse(pea))
+			response := buildInstanceResponse(pea)
+			if config, err := types.LoadChallengeConfig(challengeHash); err == nil && len(config.TimeMachine.FastForward) > 1 {
+				if speed, err := interop.ChainSpeed(pea); err == nil {
+					response["fastforward"] = speed
+				}
+			}
+			return Jsonify(c, response)
 		}
 		peasMu.RUnlock()
 
@@ -229,7 +236,7 @@ func main() {
 		// the worker while deploying, so the package has to be cached first.
 		interop.EnsureChallengeUploaded(challengeHash)
 
-		if err := interop.Deploy(pea, config.NormalizedChains()); err != nil {
+		if err := interop.Deploy(pea, config); err != nil {
 			log.Printf("main: Deploy failed: %v", err)
 			return Jsonify(c, map[string]any{"error": "Failed to deploy instance"})
 		}
@@ -237,6 +244,15 @@ func main() {
 		if err := interop.DelegateJob(challengeHash, &pea); err != nil {
 			log.Printf("main: DelegateJob failed: %v", err)
 			return Jsonify(c, map[string]any{"error": err.Error()})
+		}
+
+		if len(config.TimeMachine.Rewinds) > 0 {
+			if err := interop.ChangeChainTime(pea, "checkpoint", 0); err != nil {
+				interop.Stop(pea)
+				interop.StopJob(pea)
+				log.Printf("main: time machine checkpoint failed: %v", err)
+				return Jsonify(c, map[string]any{"error": "Failed to initialize Rewind"})
+			}
 		}
 
 		peasMu.Lock()
@@ -314,11 +330,15 @@ func main() {
 
 		challenges := make([]string, 0, len(files))
 		readmes := make([]string, 0, len(files))
+		timeMachines := make(map[string]types.TimeMachineConfig, len(files))
 		for i := range files {
 			f := files[i]
 			if f.IsDir() {
 				dirname := f.Name()
 				challenges = append(challenges, dirname)
+				if config, err := types.LoadChallengeConfig(dirname); err == nil {
+					timeMachines[dirname] = config.TimeMachine
+				}
 
 				content, err := os.ReadFile("challenges/" + dirname + "/README.md")
 				if err != nil {
@@ -329,7 +349,7 @@ func main() {
 			}
 		}
 
-		return Jsonify(c, map[string]any{"challenges": challenges, "readmes": readmes})
+		return Jsonify(c, map[string]any{"challenges": challenges, "readmes": readmes, "timemachine": timeMachines})
 	})
 
 	// CTF platform helpers
