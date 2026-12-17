@@ -21,6 +21,7 @@ import urllib.request
 import uuid
 import zipfile
 from contextlib import contextmanager, redirect_stderr
+from copy import deepcopy
 from typing import Callable, Dict, List, Tuple, Union
 from urllib.parse import urlparse
 
@@ -70,6 +71,7 @@ COPIED_DIRS = ("out", "cache")
 TEMPLATE_ONLY_DIRS = SHARED_DIRS + COPIED_DIRS
 
 jobs: Dict[str, "Job"] = {}
+_deployed_jobs: Dict[Tuple[str, str], "Job"] = {}
 active_jobs = set()
 prepared = set()
 _instance_secrets: Dict[str, dict] = {}
@@ -625,14 +627,17 @@ def load_hook_module(h: str, pea_id: str, extra_env: dict = None):
     return module
 
 
-def _call_with_chain(handler: Callable, chain_id: int, payload):
-    """Dispatches a hook using the same 0/1/2-argument convention as on_new_block."""
-    parameter_count = len(inspect.signature(handler).parameters)
-    if parameter_count == 0:
-        return handler()
-    if parameter_count == 1:
-        return handler(chain_id)
-    return handler(chain_id, payload)
+def _call_with_chain(handler: Callable, chain_id: int, payload, job: "Job | None"):
+    """Dispatches the existing positional arguments and opt-in instance context."""
+    parameters = inspect.signature(handler).parameters
+    instance_param = parameters.get("instance")
+    args = (chain_id, payload)
+    if instance_param is not None and instance_param.kind == inspect.Parameter.KEYWORD_ONLY:
+        instance = job.instance_detail() if job is not None else None
+        if instance is None:
+            raise RuntimeError("Deployed instance details are unavailable")
+        return handler(*args[: len(parameters) - 1], instance=instance)
+    return handler(*args[: len(parameters)])
 
 
 def _normalize_verdict(result) -> Tuple[int, str]:
@@ -806,6 +811,17 @@ class InstanceDetail:
         self.anvil_config = anvil_config
         self.cwd = cwd
 
+    def rpc_for(self, chain_id: int) -> str:
+        """Return the RPC endpoint for a configured chain."""
+        return self.anvil_endpoints[self.chain_ids.index(chain_id)]
+
+    def setup_address_for(self, chain_id: int) -> str | None:
+        """Return the reported setup address for this chain, if available."""
+        for chain in self.anvil_config.get("chains", []):
+            if str(chain.get("chainId")) == str(chain_id):
+                return chain.get("setup_address")
+        return None
+
 
 class Report(object):
     def to_dict(self):
@@ -817,13 +833,13 @@ class Job(object):
     task: str
     anvil_endpoints: List[str]
     chain_ids: List[int]
-    report: dict = {}
 
     def __init__(self, uid, task, anvil_endpoints, chain_ids):
         self.uid = uid
         self.task = task
         self.anvil_endpoints = anvil_endpoints
         self.chain_ids = chain_ids
+        self.report: dict = {}
         self.watchers: List = []
         self.module = None
         self.last_blocks: Dict[int, int] = {}
@@ -834,6 +850,26 @@ class Job(object):
         except ValueError:
             return self.anvil_endpoints[0] if self.anvil_endpoints else ""
         return self.anvil_endpoints[index]
+
+    def instance_detail(self) -> InstanceDetail | None:
+        config = self.report.get("anvil_config", {})
+        setup_address = config.get("setup_address")
+        private_key = config.get("player_private_key")
+        if not setup_address or not private_key:
+            return None
+
+        pea_id = extract_pea_id(self.anvil_endpoints[0])
+        return InstanceDetail(
+            instance_id=pea_id,
+            challenge_hash=self.task,
+            setup_address=setup_address,
+            player_address=Web3().eth.account.from_key(private_key).address,
+            player_private_key=private_key,
+            anvil_endpoints=self.anvil_endpoints.copy(),
+            chain_ids=self.chain_ids.copy(),
+            anvil_config=deepcopy(config),
+            cwd=instance_dir(self.task, pea_id),
+        )
 
     def bind_handlers(self, chain_id: int, pea_id: str):
         """Loads the shared module and validates the block hooks."""
@@ -875,7 +911,7 @@ class Job(object):
         on_new_block = getattr(self.module, "on_new_block", None)
         if callable(on_new_block):
             try:
-                _call_with_chain(on_new_block, chain_id, block_data)
+                _call_with_chain(on_new_block, chain_id, block_data, self)
             except Exception as exc:
                 print(f"on_new_block: hook failed on chain {chain_id}: {exc}", file=sys.stderr)
 
@@ -901,7 +937,7 @@ class Job(object):
                 payload["to"] = _checksum(payload["to"])
 
             try:
-                _call_with_chain(on_tx, chain_id, payload)
+                _call_with_chain(on_tx, chain_id, payload, self)
             except Exception as exc:
                 print(
                     f"on_tx: hook failed for {payload.get('hash')} on chain {chain_id}: {exc}",
@@ -1045,7 +1081,10 @@ def stop(jobid):
         active_jobs.discard(job)
         del jobs[jobid]
         pea_id = extract_pea_id(job.anvil_endpoints[0]) if job.anvil_endpoints else ""
-        _hook_modules.pop((job.task, pea_id), None)
+        key = (job.task, pea_id)
+        if _deployed_jobs.get(key) is job:
+            del _deployed_jobs[key]
+        _hook_modules.pop(key, None)
     _instance_secrets.pop(jobid, None)
     return "OK"
 
@@ -1215,6 +1254,7 @@ def delegate(h):
         file=sys.stderr,
     )
 
+    _deployed_jobs[(h, pea_id)] = jobs[uid]
     # `start()` has deployed the challenge, so the setup transactions are done.
     # Only now may the firewall screen anything, otherwise it would drop the
     # challenge's own deployments and funding.
@@ -1330,9 +1370,10 @@ def hooks_incoming_tx(h):
     """
     safe_hash = sanitize_challenge_hash(h)
     payload = request.json or {}
+    pea_id = payload.get("pea_id", "")
 
     try:
-        module = load_hook_module(safe_hash, payload.get("pea_id", ""))
+        module = load_hook_module(safe_hash, pea_id)
     except Exception as exc:
         print(f"hooks: unable to load {safe_hash} for screening: {exc}", file=sys.stderr)
         return {"status": 200, "message": ""}
@@ -1343,9 +1384,10 @@ def hooks_incoming_tx(h):
 
     try:
         transaction = _incoming_transaction(payload)
-        with instance_environment(payload.get("pea_id", "")):
+        job = _deployed_jobs.get((safe_hash, pea_id))
+        with instance_environment(pea_id):
             status, message = _normalize_verdict(
-                _call_with_chain(handler, payload.get("chain_id"), transaction)
+                _call_with_chain(handler, payload.get("chain_id"), transaction, job)
             )
     except Exception as exc:
         print(f"hooks: on_incoming_tx failed: {exc}", file=sys.stderr)
@@ -1382,7 +1424,6 @@ def validate(uid):
 
     job = jobs[uid]
     pea_id = extract_pea_id(job.anvil_endpoints[0])
-    task_dir = instance_dir(job.task, pea_id)
 
     # Same module the listener and the hook routes use, so a challenge can keep
     # state in module globals between on_incoming_tx and is_solved.
@@ -1392,27 +1433,9 @@ def validate(uid):
         print(f"validate: unable to load chal module: {exc}", file=sys.stderr)
         raise HTTPError(500, "Unable to load chal module")
 
-    setup_address = job.report.get("anvil_config", {}).get("setup_address")
-    player_private_key = job.report.get("anvil_config", {}).get("player_private_key")
-
-    if not setup_address or not player_private_key:
+    instance = job.instance_detail()
+    if instance is None:
         return {"solved": False, "error": "Instance details not found"}
-
-    w3 = Web3(Web3.HTTPProvider(job.anvil_endpoints[0]))
-    player_account = w3.eth.account.from_key(player_private_key)
-    player_address = player_account.address
-
-    instance = InstanceDetail(
-        instance_id=pea_id,
-        challenge_hash=job.task,
-        setup_address=setup_address,
-        player_address=player_address,
-        player_private_key=player_private_key,
-        anvil_endpoints=job.anvil_endpoints,
-        chain_ids=job.chain_ids,
-        anvil_config=job.report.get("anvil_config", {}),
-        cwd=task_dir,
-    )
 
     try:
         f = io.StringIO()

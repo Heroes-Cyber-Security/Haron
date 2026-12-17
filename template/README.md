@@ -77,6 +77,25 @@ mines that many blocks, up to 100,000 per selection. A block rewind removes that
 many blocks, stopping at the challenge's setup block. `time_travel.fastforward`
 multipliers such as `2x` shorten the wait between blocks on interval-mined chains.
 
+### Instance context in event hooks
+
+`on_new_block`, `on_tx`, and `on_incoming_tx` can declare a keyword-only
+`instance` parameter. Each hook still accepts zero positional arguments,
+`chain_id`, or `chain_id` and the event payload.
+
+```python
+def on_new_block(chain_id, block, *, instance):
+    endpoint = instance.rpc_for(chain_id)
+    setup_address = instance.setup_address_for(chain_id)
+    if setup_address:
+        generate_traffic(endpoint, setup_address, block["number"])
+```
+
+The hooks receive the same instance details as `is_solved(instance)`, including
+the player address and challenge directory. On multichain challenges, use
+`setup_address_for(chain_id)` to select the setup contract for the event's chain.
+It returns `None` if the deployment reported no setup address for that chain.
+
 ### What the harness funds
 
 The worker funds one account per instance, the deployer, and it funds nothing
