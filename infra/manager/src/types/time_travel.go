@@ -8,6 +8,7 @@ import (
 )
 
 const DefaultFastForward = "1x"
+const maxSkipBlocks = 100_000
 
 type TimeTravelConfig struct {
 	Rewinds     []string `yaml:"rewinds" json:"rewinds"`
@@ -32,6 +33,39 @@ func durationSeconds(value string) uint64 {
 	return uint64(duration / time.Second)
 }
 
+func blockCount(value string) uint64 {
+	for _, unit := range []string{"blocks", "block", "b"} {
+		if number, ok := strings.CutSuffix(value, unit); ok {
+			count, err := strconv.ParseUint(number, 10, 64)
+			if err == nil {
+				return count
+			}
+			return 0
+		}
+	}
+	return 0
+}
+
+func timeTravelAmount(value string) (amount uint64, blocks bool) {
+	if count := blockCount(value); count > 0 {
+		return count, true
+	}
+	return durationSeconds(value), false
+}
+
+func validTimeTravelAmount(value string) uint64 {
+	amount, _ := timeTravelAmount(value)
+	return amount
+}
+
+func validSkipAmount(value string) uint64 {
+	amount, blocks := timeTravelAmount(value)
+	if blocks && amount > maxSkipBlocks {
+		return 0
+	}
+	return amount
+}
+
 func speedMultiplier(value string) uint64 {
 	number, ok := strings.CutSuffix(value, "x")
 	if !ok {
@@ -46,9 +80,9 @@ func speedMultiplier(value string) uint64 {
 
 func (c TimeTravelConfig) normalized() TimeTravelConfig {
 	return TimeTravelConfig{
-		Rewinds:     validOptions([]string{}, c.Rewinds, durationSeconds),
+		Rewinds:     validOptions([]string{}, c.Rewinds, validTimeTravelAmount),
 		FastForward: validOptions([]string{DefaultFastForward}, c.FastForward, speedMultiplier),
-		Skips:       validOptions([]string{}, c.Skips, durationSeconds),
+		Skips:       validOptions([]string{}, c.Skips, validSkipAmount),
 	}
 }
 
@@ -61,28 +95,28 @@ func validOptions(options, authored []string, parse func(string) uint64) []strin
 	return options
 }
 
-func (c TimeTravelConfig) LongestRewind() uint64 {
-	var longest uint64
+func (c TimeTravelConfig) RewindHistory() (seconds, blocks uint64) {
 	for _, value := range c.Rewinds {
-		longest = max(longest, durationSeconds(value))
+		seconds = max(seconds, durationSeconds(value))
+		blocks = max(blocks, blockCount(value))
 	}
-	return longest
+	return seconds, blocks
 }
 
-func (c TimeTravelConfig) ActionValue(action, value string) uint64 {
+func (c TimeTravelConfig) ActionValue(action, value string) (amount uint64, blocks bool) {
 	switch action {
 	case "rewind":
 		if slices.Contains(c.Rewinds, value) {
-			return durationSeconds(value)
+			return timeTravelAmount(value)
 		}
 	case "fastforward":
 		if slices.Contains(c.FastForward, value) {
-			return speedMultiplier(value)
+			return speedMultiplier(value), false
 		}
 	case "skip":
-		if slices.Contains(c.Skips, value) {
-			return durationSeconds(value)
+		if slices.Contains(c.Skips, value) && validSkipAmount(value) > 0 {
+			return timeTravelAmount(value)
 		}
 	}
-	return 0
+	return 0, false
 }

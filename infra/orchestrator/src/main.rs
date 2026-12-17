@@ -79,6 +79,7 @@ struct DeployQuery {
     /// challenge's deploy-time hooks (genesis, precompiles, firewall).
     challenge: Option<String>,
     rewind_seconds: Option<u64>,
+    rewind_blocks: Option<u64>,
 }
 
 /// Splits a comma separated query parameter into trimmed, non-empty values.
@@ -176,9 +177,10 @@ async fn service_deploy(
     for (chain_id, (block_time, tx_order)) in chain_ids.iter().zip(chain_params) {
         let mut config =
             anvil::create_config(*chain_id, block_time, tx_order.as_deref(), hooks.as_ref());
-        if let Some(seconds) = query.rewind_seconds {
+        if query.rewind_seconds.is_some() || query.rewind_blocks.is_some() {
             // Keep the requested rewind window plus the block before its cutoff.
-            let history = seconds.div_ceil(block_time.max(1)).saturating_add(2);
+            let timed_rewind = query.rewind_seconds.unwrap_or(0).div_ceil(block_time.max(1));
+            let history = timed_rewind.max(query.rewind_blocks.unwrap_or(0)).saturating_add(2);
             let history = usize::try_from(history).unwrap_or(usize::MAX);
             config = config.set_pruned_history(Some(Some(history.max(500))));
         }

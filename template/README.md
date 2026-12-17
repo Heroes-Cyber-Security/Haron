@@ -71,6 +71,12 @@ Restart the manager after adding a challenge.
 docker compose restart manager
 ```
 
+In `config.yaml`, `time_travel.skips` and `time_travel.rewinds` accept durations
+such as `5m` and block counts such as `1block`, `2blocks`, or `2b`. A block skip
+mines that many blocks, up to 100,000 per selection. A block rewind removes that
+many blocks, stopping at the challenge's setup block. `time_travel.fastforward`
+multipliers such as `2x` shorten the wait between blocks on interval-mined chains.
+
 ### What the harness funds
 
 The worker funds one account per instance, the deployer, and it funds nothing

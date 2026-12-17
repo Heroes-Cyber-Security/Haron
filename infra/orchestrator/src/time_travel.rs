@@ -4,25 +4,47 @@ use alloy_primitives::{Address, U256};
 use alloy_rpc_types::eth::{BlockId, BlockNumberOrTag};
 use eyre::{Result, eyre};
 use serde::Deserialize;
-use std::{collections::HashMap, time::Duration};
-use tokio::{task::JoinHandle, time};
+use std::{collections::HashMap, sync::Arc, time::Duration};
+use tokio::{
+    sync::{RwLock, oneshot},
+    task::JoinHandle,
+    time,
+};
+
+const MAX_SKIP_BLOCKS: u64 = 100_000;
 
 #[derive(Default)]
 pub struct TimeTravel {
     setup_blocks: HashMap<u64, u64>,
-    speed: Option<(u64, JoinHandle<()>)>,
+    speed: u32,
+    speed_tasks: Vec<SpeedTask>,
+    mining: Arc<RwLock<()>>,
     stopped: bool,
 }
 
+struct SpeedTask {
+    stop: oneshot::Sender<()>,
+    task: JoinHandle<()>,
+    paused_miner: Option<EthApi>,
+}
+
 impl TimeTravel {
-    fn multiplier(&self) -> u64 {
-        self.speed.as_ref().map_or(1, |(speed, _)| *speed)
+    fn multiplier(&self) -> u32 {
+        self.speed.max(1)
     }
 
     async fn stop_speed(&mut self) {
-        if let Some((_, task)) = self.speed.take() {
-            task.abort();
+        for SpeedTask {
+            stop,
+            task,
+            paused_miner,
+        } in self.speed_tasks.drain(..)
+        {
+            let _ = stop.send(());
             let _ = task.await;
+            if let Some(api) = paused_miner {
+                resume_mining(&api).await;
+            }
         }
     }
 
@@ -31,28 +53,25 @@ impl TimeTravel {
         self.stop_speed().await;
     }
 
-    async fn set_speed(&mut self, nodes: Vec<(u64, EthApi)>, speed: u64) {
+    async fn set_speed(&mut self, nodes: &[(u64, EthApi)], speed: u32) -> Result<()> {
         if speed == self.multiplier() {
-            return;
+            return Ok(());
         }
         self.stop_speed().await;
+        self.speed = 1;
         if speed > 1 {
-            let task = tokio::spawn(async move {
-                // Anvil supplies the first second of chain time. Add the extra
-                // seconds independently of each chain's mining mode.
-                let step = Duration::from_secs(1);
-                let mut tick = time::interval_at(time::Instant::now() + step, step);
-                loop {
-                    tick.tick().await;
-                    for (_, api) in &nodes {
-                        if let Err(err) = api.evm_increase_time(U256::from(speed - 1)).await {
-                            eprintln!("fast-forward clock update failed: {err}");
-                        }
+            for (chain, api) in nodes {
+                match start_speed_task(*chain, api.clone(), speed, self.mining.clone()).await {
+                    Ok(task) => self.speed_tasks.push(task),
+                    Err(err) => {
+                        self.stop_speed().await;
+                        return Err(err);
                     }
                 }
-            });
-            self.speed = Some((speed, task));
+            }
         }
+        self.speed = speed;
+        Ok(())
     }
 
     fn checkpoint(&mut self, nodes: &[(u64, EthApi)]) -> Result<()> {
@@ -63,13 +82,81 @@ impl TimeTravel {
     }
 }
 
+async fn start_speed_task(
+    chain: u64,
+    api: EthApi,
+    speed: u32,
+    mining: Arc<RwLock<()>>,
+) -> Result<SpeedTask> {
+    let base_interval = if api.anvil_get_mining_paused()? {
+        None
+    } else {
+        api.anvil_get_interval_mining()?
+    };
+    let paused_miner = if base_interval.is_some() {
+        api.anvil_set_mining_paused(true).await?;
+        Some(api.clone())
+    } else {
+        None
+    };
+    let step = base_interval.map_or(Duration::from_secs(1), |seconds| {
+        (Duration::from_secs(seconds) / speed).max(Duration::from_millis(1))
+    });
+    let (stop, mut stop_signal) = oneshot::channel();
+    let task = tokio::spawn(async move {
+        let mut tick = time::interval_at(time::Instant::now() + step, step);
+        tick.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                biased;
+                _ = &mut stop_signal => break,
+                _ = tick.tick() => {}
+            }
+            // Skip and Rewind own the writer while changing the canonical chain.
+            let Ok(_mining) = mining.try_read() else {
+                continue;
+            };
+            let result: Result<()> = async {
+                if let Some(seconds) = base_interval {
+                    let head = api.block_number()?.to();
+                    let timestamp = block_timestamp(&api, head).await?.saturating_add(seconds);
+                    api.evm_set_next_block_timestamp(timestamp)?;
+                    api.anvil_mine(None, None).await?;
+                } else {
+                    // On-demand chains keep their mining mode and accelerate their clock.
+                    api.evm_increase_time(U256::from(speed - 1)).await?;
+                }
+                Ok(())
+            }
+            .await;
+            if let Err(err) = result {
+                eprintln!("fast-forward on chain {chain} failed: {err}");
+            }
+        }
+    });
+    Ok(SpeedTask {
+        stop,
+        task,
+        paused_miner,
+    })
+}
+
 #[derive(Deserialize)]
-#[serde(tag = "action", content = "value", rename_all = "lowercase")]
+#[serde(tag = "action", content = "value", rename_all = "snake_case")]
 enum Action {
     Checkpoint(u64),
     Rewind(u64),
-    FastForward(u64),
+    RewindBlocks(u64),
+    #[serde(rename = "fastforward")]
+    FastForward(u32),
     Skip(u64),
+    SkipBlocks(u64),
+}
+
+#[derive(Clone, Copy)]
+enum Distance {
+    Seconds(u64),
+    Blocks(u64),
 }
 
 #[get("/time_travel/{id}")]
@@ -103,58 +190,112 @@ async fn change_time(
         (entry.time_travel.clone(), nodes)
     };
     nodes.sort_unstable_by_key(|(chain, _)| *chain);
-    let mut machine = machine.lock().await;
-    if machine.stopped {
-        return HttpResponse::NotFound().body("This instance is no longer running");
-    }
-
-    let result = match action.into_inner() {
-        Action::Checkpoint(0) => machine.checkpoint(&nodes),
-        Action::FastForward(speed) if speed > 0 => {
-            machine.set_speed(nodes, speed).await;
-            Ok(())
-        }
-        Action::Rewind(seconds) if seconds > 0 => {
-            rewind(&nodes, &machine.setup_blocks, seconds).await
-        }
-        Action::Skip(seconds) if seconds > 0 => skip(&nodes, seconds).await,
-        _ => return HttpResponse::BadRequest().body("Invalid time travel value"),
-    };
-    match result {
-        Ok(()) => HttpResponse::Ok().finish(),
-        Err(err) => {
+    // Finish restoring the mining state even if the client stops waiting for the response.
+    let id = id.into_inner();
+    match tokio::spawn(async move { apply_action(machine, nodes, action.into_inner()).await }).await
+    {
+        Ok(Ok(())) => HttpResponse::Ok().finish(),
+        Ok(Err(err)) => {
             eprintln!("time travel for {id}: {err:#}");
             HttpResponse::Conflict().body(err.to_string())
+        }
+        Err(err) => {
+            eprintln!("time travel task for {id} failed: {err}");
+            HttpResponse::InternalServerError().body("Time travel task failed")
         }
     }
 }
 
-async fn skip(nodes: &[(u64, EthApi)], seconds: u64) -> Result<()> {
-    for (chain, api) in nodes {
-        api.anvil_mine(Some(U256::ONE), Some(U256::from(seconds)))
-            .await
-            .map_err(|err| eyre!("Could not skip time on chain {chain}: {err}"))?;
+async fn apply_action(
+    machine: Arc<tokio::sync::Mutex<TimeTravel>>,
+    nodes: Vec<(u64, EthApi)>,
+    action: Action,
+) -> Result<()> {
+    let mut machine = machine.lock().await;
+    if machine.stopped {
+        return Err(eyre!("This instance is no longer running"));
+    }
+
+    match action {
+        Action::Checkpoint(0) => machine.checkpoint(&nodes),
+        Action::FastForward(speed) if speed > 0 => machine.set_speed(&nodes, speed).await,
+        Action::Rewind(seconds) if seconds > 0 => {
+            let _mining = machine.mining.write().await;
+            rewind(&nodes, &machine.setup_blocks, Distance::Seconds(seconds)).await
+        }
+        Action::RewindBlocks(blocks) if blocks > 0 => {
+            let _mining = machine.mining.write().await;
+            rewind(&nodes, &machine.setup_blocks, Distance::Blocks(blocks)).await
+        }
+        Action::Skip(seconds) if seconds > 0 => {
+            let _mining = machine.mining.write().await;
+            skip(&nodes, Distance::Seconds(seconds)).await
+        }
+        Action::SkipBlocks(blocks) if (1..=MAX_SKIP_BLOCKS).contains(&blocks) => {
+            let _mining = machine.mining.write().await;
+            skip(&nodes, Distance::Blocks(blocks)).await
+        }
+        _ => Err(eyre!("Invalid time travel value")),
+    }
+}
+
+async fn pause_mining(nodes: &[(u64, EthApi)], paused: &mut Vec<EthApi>) -> Result<()> {
+    for (_, api) in nodes {
+        if !api.anvil_get_mining_paused()? {
+            paused.push(api.clone());
+            api.anvil_set_mining_paused(true).await?;
+        }
     }
     Ok(())
 }
 
-async fn rewind(nodes: &[(u64, EthApi)], setup: &HashMap<u64, u64>, seconds: u64) -> Result<()> {
+async fn resume_mining(api: &EthApi) {
+    if let Err(err) = api.anvil_set_mining_paused(false).await {
+        eprintln!("could not resume mining after time travel: {err}");
+    }
+}
+
+async fn skip(nodes: &[(u64, EthApi)], distance: Distance) -> Result<()> {
+    let mut paused = Vec::new();
+    let result = async {
+        pause_mining(nodes, &mut paused).await?;
+        for (chain, api) in nodes {
+            let (count, interval) = match distance {
+                Distance::Seconds(seconds) => (1, seconds),
+                Distance::Blocks(blocks) => {
+                    let interval = api.anvil_get_interval_mining()?.unwrap_or(1);
+                    (blocks, interval)
+                }
+            };
+            api.anvil_mine(Some(U256::from(count)), Some(U256::from(interval)))
+                .await
+                .map_err(|err| eyre!("Could not skip time on chain {chain}: {err}"))?;
+        }
+        Ok(())
+    }
+    .await;
+    for api in paused {
+        resume_mining(&api).await;
+    }
+    result
+}
+
+async fn rewind(
+    nodes: &[(u64, EthApi)],
+    setup: &HashMap<u64, u64>,
+    distance: Distance,
+) -> Result<()> {
     let mut paused = Vec::new();
     let result = async {
         // Keep the head stable between finding the target and rolling back to it.
-        for (_, api) in nodes {
-            if !api.anvil_get_mining_paused()? {
-                paused.push(api);
-                api.anvil_set_mining_paused(true).await?;
-            }
-        }
+        pause_mining(nodes, &mut paused).await?;
 
         let mut depths = Vec::new();
         for (chain, api) in nodes {
             let floor = *setup
                 .get(chain)
                 .ok_or_else(|| eyre!("Rewind is unavailable"))?;
-            let depth = rewind_depth(api, floor, seconds).await?;
+            let depth = rewind_depth(api, floor, distance).await?;
             depths.push((chain, api, depth));
         }
         for (chain, api, depth) in depths {
@@ -168,32 +309,37 @@ async fn rewind(nodes: &[(u64, EthApi)], setup: &HashMap<u64, u64>, seconds: u64
     }
     .await;
     for api in paused {
-        if let Err(err) = api.anvil_set_mining_paused(false).await {
-            eprintln!("could not resume mining after rewind: {err}");
-        }
+        resume_mining(&api).await;
     }
     result
 }
 
-async fn rewind_depth(api: &EthApi, floor: u64, seconds: u64) -> Result<u64> {
+async fn rewind_depth(api: &EthApi, floor: u64, distance: Distance) -> Result<u64> {
     let head: u64 = api.block_number()?.to();
-    let target = block_timestamp(api, head).await?.saturating_sub(seconds);
-    let (mut low, mut high) = (floor.min(head), head);
-    while low < high {
-        let mid = low + (high - low).div_ceil(2);
-        if block_timestamp(api, mid).await? <= target {
-            low = mid;
-        } else {
-            high = mid - 1;
+    let floor = floor.min(head);
+    let target_block = match distance {
+        Distance::Blocks(blocks) => head.saturating_sub(blocks).max(floor),
+        Distance::Seconds(seconds) => {
+            let target_time = block_timestamp(api, head).await?.saturating_sub(seconds);
+            let (mut low, mut high) = (floor, head);
+            while low < high {
+                let mid = low + (high - low).div_ceil(2);
+                if block_timestamp(api, mid).await? <= target_time {
+                    low = mid;
+                } else {
+                    high = mid - 1;
+                }
+            }
+            low
         }
-    }
-    if low < head {
+    };
+    if target_block < head {
         // Check state availability before rolling back any chain.
-        api.balance(Address::ZERO, Some(BlockId::number(low)))
+        api.balance(Address::ZERO, Some(BlockId::number(target_block)))
             .await
             .map_err(|_| eyre!("The requested rewind is outside retained chain history"))?;
     }
-    Ok(head - low)
+    Ok(head - target_block)
 }
 
 async fn block_timestamp(api: &EthApi, number: u64) -> Result<u64> {
@@ -257,7 +403,12 @@ mod tests {
         }
         assert!(block_timestamp(&api, 2).await.unwrap() >= setup_time + 300);
 
-        for (action, value) in [("rewind", 600), ("fastforward", 4)] {
+        for (action, value, height) in [
+            ("skip_blocks", 3, 5),
+            ("rewind_blocks", 2, 3),
+            ("rewind", 600, 1),
+            ("fastforward", 4, 1),
+        ] {
             let request = test::TestRequest::post()
                 .uri(endpoint)
                 .set_json(json!({"action": action, "value": value}))
@@ -266,6 +417,7 @@ mod tests {
                 test::call_service(&app, request).await.status(),
                 StatusCode::OK
             );
+            assert_eq!(api.block_number().unwrap(), U256::from(height));
         }
         assert_eq!(api.block_number().unwrap(), U256::ONE);
         assert_eq!(block_timestamp(&api, 1).await.unwrap(), setup_time);
@@ -297,5 +449,35 @@ mod tests {
             .unwrap()
             .shutdown()
             .await;
+    }
+
+    #[actix_web::test]
+    async fn interval_fast_forward_mines_faster_and_restores_normal_mining() {
+        let node = crate::spawn_supervised_node(crate::anvil::create_config(1, 2, None, None), 1)
+            .await
+            .unwrap();
+        let api = node.api.clone();
+        let mut travel = TimeTravel::default();
+        let nodes = [(1, api.clone())];
+        travel.set_speed(&nodes, 8).await.unwrap();
+        assert!(api.anvil_get_mining_paused().unwrap());
+        let start: u64 = api.block_number().unwrap().to();
+        time::timeout(Duration::from_millis(1_500), async {
+            while api.block_number().unwrap().to::<u64>() < start + 2 {
+                time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            block_timestamp(&api, start + 2).await.unwrap()
+                - block_timestamp(&api, start + 1).await.unwrap(),
+            2
+        );
+        travel.set_speed(&nodes, 1).await.unwrap();
+        assert!(!api.anvil_get_mining_paused().unwrap());
+        assert_eq!(api.anvil_get_interval_mining().unwrap(), Some(2));
+        travel.shutdown().await;
+        node.shutdown().await;
     }
 }

@@ -48,8 +48,12 @@ func DeployQuery(chains []types.ChainConfig, challenge string) url.Values {
 func Deploy(pea types.Pea, config *types.ChallengeConfig) error {
 	query := ""
 	if params := DeployQuery(config.NormalizedChains(), pea.ChallengeHash); params != nil {
-		if rewind := config.TimeTravel.LongestRewind(); rewind > 0 {
-			params.Set("rewind_seconds", strconv.FormatUint(rewind, 10))
+		seconds, blocks := config.TimeTravel.RewindHistory()
+		if seconds > 0 {
+			params.Set("rewind_seconds", strconv.FormatUint(seconds, 10))
+		}
+		if blocks > 0 {
+			params.Set("rewind_blocks", strconv.FormatUint(blocks, 10))
 		}
 		query = "?" + params.Encode()
 	}

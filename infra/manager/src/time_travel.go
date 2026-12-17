@@ -33,9 +33,12 @@ func handleTimeTravel(c echo.Context) error {
 	if err != nil {
 		return Jsonify(c, map[string]string{"error": "Failed to load challenge config"})
 	}
-	value := config.TimeTravel.ActionValue(request.Action, request.Value)
+	value, blocks := config.TimeTravel.ActionValue(request.Action, request.Value)
 	if value == 0 {
 		return Jsonify(c, map[string]string{"error": "This time travel option is unavailable for this challenge"})
+	}
+	if blocks {
+		request.Action += "_blocks"
 	}
 	if err := interop.ChangeChainTime(pea, request.Action, value); err != nil {
 		return Jsonify(c, map[string]string{"error": err.Error()})
