@@ -12,6 +12,7 @@ DX-first infrastructure for blockchain CTF challenges.
 - Auth via CTFd, rCTF or loginless sessions (browser generated UUID)
 - Telegram notification
 - Dynamic flag by default, static flag by choice
+- Smaller runtime disk size
 
 ## Auth Modes
 
@@ -41,10 +42,10 @@ cd my-ctf && docker compose up -d
 - Normal single-chain vulns
 - Cross-chain challenges
 - MEV attack/strategy challenges
+- Timetravel
+- Custom precompiles
+- Better isolation for Python-related shenanigans
 
 ## Soon :0
-- Timetravel
 - Custom node
 - Discord notification
-- Smaller runtime disk size
-- Better isolation for Python-related shenanigans
