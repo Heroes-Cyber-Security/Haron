@@ -33,10 +33,10 @@ type Challenge struct {
 }
 
 type ChallengeConfig struct {
-	FlagTemplate   string            `yaml:"flag_template"`
-	Chains         []ChainConfig     `yaml:"chains,omitempty"`
-	TimeoutMinutes int               `yaml:"timeout_minutes,omitempty"`
-	TimeMachine    TimeMachineConfig `yaml:"timemachine,omitempty"`
+	FlagTemplate   string           `yaml:"flag_template"`
+	Chains         []ChainConfig    `yaml:"chains,omitempty"`
+	TimeoutMinutes int              `yaml:"timeout_minutes,omitempty"`
+	TimeTravel     TimeTravelConfig `yaml:"time_travel,omitempty"`
 }
 
 type ChainConfig struct {
@@ -137,7 +137,7 @@ func LoadChallengeConfig(challengeHash string) (*ChallengeConfig, error) {
 	}
 
 	config.Chains = config.NormalizedChains()
-	config.TimeMachine = config.TimeMachine.normalized()
+	config.TimeTravel = config.TimeTravel.normalized()
 
 	configCache[safeHash] = &config
 	return &config, nil

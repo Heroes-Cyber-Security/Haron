@@ -402,13 +402,13 @@ form {
   }
 }
 
-.time_machine_controls {
+.time_travel_controls {
   grid-column: 1 / -1;
   display: flex;
   margin-top: 1px;
 }
 
-.time_machine_control {
+.time_travel_control {
   display: grid;
   flex: 1;
   place-items: center;
@@ -445,7 +445,7 @@ form {
   }
 }
 
-.time_machine_label {
+.time_travel_label {
   display: flex;
   align-items: center;
   gap: 0.5em;

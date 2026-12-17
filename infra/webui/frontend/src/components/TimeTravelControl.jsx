@@ -1,6 +1,6 @@
-const TimeMachineControl = ({ label, icon, options, value = '', disabled, onChange }) => (
-  <label className='time_machine_control'>
-    <span className='time_machine_label' aria-hidden='true'>
+const TimeTravelControl = ({ label, icon, options, value = '', disabled, onChange }) => (
+  <label className='time_travel_control'>
+    <span className='time_travel_label' aria-hidden='true'>
       {icon ?? label}
     </span>
     <select
@@ -19,4 +19,4 @@ const TimeMachineControl = ({ label, icon, options, value = '', disabled, onChan
   </label>
 );
 
-export default TimeMachineControl;
+export default TimeTravelControl;

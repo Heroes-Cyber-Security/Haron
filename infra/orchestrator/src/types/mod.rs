@@ -10,12 +10,12 @@ pub struct NodeEntry {
     /// Transaction firewall, present only when the challenge implements
     /// `on_incoming_tx`. Inert until the worker arms it.
     pub screener: Option<crate::hooks::Screener>,
-    pub time_machine: Arc<Mutex<crate::timemachine::TimeMachine>>,
+    pub time_travel: Arc<Mutex<crate::time_travel::TimeTravel>>,
 }
 
 impl NodeEntry {
     pub async fn shutdown(self) {
-        self.time_machine.lock().await.shutdown().await;
+        self.time_travel.lock().await.shutdown().await;
         for (_, node) in self.nodes {
             node.shutdown().await;
         }

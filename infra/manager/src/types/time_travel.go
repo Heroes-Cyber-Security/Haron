@@ -9,13 +9,22 @@ import (
 
 const DefaultFastForward = "1x"
 
-type TimeMachineConfig struct {
+type TimeTravelConfig struct {
 	Rewinds     []string `yaml:"rewinds" json:"rewinds"`
 	FastForward []string `yaml:"fastforward" json:"fastforward"`
 	Skips       []string `yaml:"skips" json:"skips"`
 }
 
 func durationSeconds(value string) uint64 {
+	if days, remainder, ok := strings.Cut(value, "d"); ok {
+		count, err := strconv.ParseUint(days, 10, 32)
+		if err != nil {
+			return 0
+		}
+		// Convert whole days to hours so ParseDuration handles the remaining units
+		// and rejects values that would overflow time.Duration.
+		value = strconv.FormatUint(count*24, 10) + "h" + remainder
+	}
 	duration, err := time.ParseDuration(value)
 	if err != nil || duration < time.Second || duration%time.Second != 0 {
 		return 0
@@ -35,8 +44,8 @@ func speedMultiplier(value string) uint64 {
 	return speed
 }
 
-func (c TimeMachineConfig) normalized() TimeMachineConfig {
-	return TimeMachineConfig{
+func (c TimeTravelConfig) normalized() TimeTravelConfig {
+	return TimeTravelConfig{
 		Rewinds:     validOptions([]string{}, c.Rewinds, durationSeconds),
 		FastForward: validOptions([]string{DefaultFastForward}, c.FastForward, speedMultiplier),
 		Skips:       validOptions([]string{}, c.Skips, durationSeconds),
@@ -52,7 +61,7 @@ func validOptions(options, authored []string, parse func(string) uint64) []strin
 	return options
 }
 
-func (c TimeMachineConfig) LongestRewind() uint64 {
+func (c TimeTravelConfig) LongestRewind() uint64 {
 	var longest uint64
 	for _, value := range c.Rewinds {
 		longest = max(longest, durationSeconds(value))
@@ -60,7 +69,7 @@ func (c TimeMachineConfig) LongestRewind() uint64 {
 	return longest
 }
 
-func (c TimeMachineConfig) ActionValue(action, value string) uint64 {
+func (c TimeTravelConfig) ActionValue(action, value string) uint64 {
 	switch action {
 	case "rewind":
 		if slices.Contains(c.Rewinds, value) {

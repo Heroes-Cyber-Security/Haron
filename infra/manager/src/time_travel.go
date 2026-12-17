@@ -7,7 +7,7 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-func handleTimeMachine(c echo.Context) error {
+func handleTimeTravel(c echo.Context) error {
 	token := c.Request().Header.Get("Token")
 	if token == "" || !integration.GetMe(token).IsValid() {
 		return Jsonify(c, map[string]string{"error": "Unauthorized"})
@@ -19,7 +19,7 @@ func handleTimeMachine(c echo.Context) error {
 		Value      string `json:"value"`
 	}
 	if err := c.Bind(&request); err != nil {
-		return Jsonify(c, map[string]string{"error": "Invalid time machine request"})
+		return Jsonify(c, map[string]string{"error": "Invalid time travel request"})
 	}
 
 	peasMu.RLock()
@@ -33,9 +33,9 @@ func handleTimeMachine(c echo.Context) error {
 	if err != nil {
 		return Jsonify(c, map[string]string{"error": "Failed to load challenge config"})
 	}
-	value := config.TimeMachine.ActionValue(request.Action, request.Value)
+	value := config.TimeTravel.ActionValue(request.Action, request.Value)
 	if value == 0 {
-		return Jsonify(c, map[string]string{"error": "This time machine option is unavailable for this challenge"})
+		return Jsonify(c, map[string]string{"error": "This time travel option is unavailable for this challenge"})
 	}
 	if err := interop.ChangeChainTime(pea, request.Action, value); err != nil {
 		return Jsonify(c, map[string]string{"error": err.Error()})

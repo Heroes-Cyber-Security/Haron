@@ -152,7 +152,7 @@ func main() {
 	// Apply rate limiting to sensitive endpoints
 	rateLimited := e.Group("")
 	rateLimited.Use(rateLimitMiddleware)
-	rateLimited.POST("/timemachine", handleTimeMachine)
+	rateLimited.POST("/time_travel", handleTimeTravel)
 
 	// Interface for `webui`
 	rateLimited.POST("/stop", func(c echo.Context) error {
@@ -210,7 +210,7 @@ func main() {
 				return Jsonify(c, map[string]any{"error": "Error: You have existing instance for another challenge"})
 			}
 			response := buildInstanceResponse(pea)
-			if config, err := types.LoadChallengeConfig(challengeHash); err == nil && len(config.TimeMachine.FastForward) > 1 {
+			if config, err := types.LoadChallengeConfig(challengeHash); err == nil && len(config.TimeTravel.FastForward) > 1 {
 				if speed, err := interop.ChainSpeed(pea); err == nil {
 					response["fastforward"] = speed
 				}
@@ -246,11 +246,11 @@ func main() {
 			return Jsonify(c, map[string]any{"error": err.Error()})
 		}
 
-		if len(config.TimeMachine.Rewinds) > 0 {
+		if len(config.TimeTravel.Rewinds) > 0 {
 			if err := interop.ChangeChainTime(pea, "checkpoint", 0); err != nil {
 				interop.Stop(pea)
 				interop.StopJob(pea)
-				log.Printf("main: time machine checkpoint failed: %v", err)
+				log.Printf("main: time travel checkpoint failed: %v", err)
 				return Jsonify(c, map[string]any{"error": "Failed to initialize Rewind"})
 			}
 		}
@@ -330,14 +330,14 @@ func main() {
 
 		challenges := make([]string, 0, len(files))
 		readmes := make([]string, 0, len(files))
-		timeMachines := make(map[string]types.TimeMachineConfig, len(files))
+		timeTravels := make(map[string]types.TimeTravelConfig, len(files))
 		for i := range files {
 			f := files[i]
 			if f.IsDir() {
 				dirname := f.Name()
 				challenges = append(challenges, dirname)
 				if config, err := types.LoadChallengeConfig(dirname); err == nil {
-					timeMachines[dirname] = config.TimeMachine
+					timeTravels[dirname] = config.TimeTravel
 				}
 
 				content, err := os.ReadFile("challenges/" + dirname + "/README.md")
@@ -349,7 +349,7 @@ func main() {
 			}
 		}
 
-		return Jsonify(c, map[string]any{"challenges": challenges, "readmes": readmes, "timemachine": timeMachines})
+		return Jsonify(c, map[string]any{"challenges": challenges, "readmes": readmes, "time_travel": timeTravels})
 	})
 
 	// CTF platform helpers

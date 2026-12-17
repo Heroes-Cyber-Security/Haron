@@ -2,7 +2,7 @@ mod anvil;
 mod eth;
 mod hooks;
 mod supervisor;
-mod timemachine;
+mod time_travel;
 mod types;
 
 use eth::{http as eth_http, ws as eth_ws};
@@ -219,7 +219,7 @@ async fn service_deploy(
         NodeEntry {
             nodes: deployed_nodes,
             screener,
-            time_machine: Default::default(),
+            time_travel: Default::default(),
         },
     );
 
@@ -509,8 +509,8 @@ async fn main() -> std::io::Result<()> {
             .service(service_deploy)
             .service(stop_node)
             .service(arm_node)
-            .service(timemachine::read_speed)
-            .service(timemachine::change_time)
+            .service(time_travel::read_speed)
+            .service(time_travel::change_time)
             .service(forward_eth_json_rpc)
             .service(forward_eth_json_rpc_compat)
             .service(forward_eth_json_rpc_ws)

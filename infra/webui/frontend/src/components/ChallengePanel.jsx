@@ -4,7 +4,7 @@ import { apiClient } from '../lib/api';
 import { copyToClipboard } from '../lib/clipboard';
 import Markdown from './Markdown';
 import Notification from './Notification';
-import TimeMachineControl from './TimeMachineControl';
+import TimeTravelControl from './TimeTravelControl';
 
 const ChallengePanel = ({
   account,
@@ -18,8 +18,8 @@ const ChallengePanel = ({
   const [readme, setReadme] = useState('');
   const [challenges, setChallenges] = useState([]);
   const [readmes, setReadmes] = useState([]);
-  const [timeMachines, setTimeMachines] = useState({});
-  const [timeMachinePending, setTimeMachinePending] = useState(false);
+  const [timeTravels, setTimeTravels] = useState({});
+  const [timeTravelPending, setTimeTravelPending] = useState(false);
   const [notification, setNotification] = useState({ message: '', isFlag: false });
 
   useEffect(() => {
@@ -33,17 +33,17 @@ const ChallengePanel = ({
 
       setChallenges(data.challenges);
       setReadmes(data.readmes);
-      setTimeMachines(data.timemachine ?? {});
+      setTimeTravels(data.time_travel ?? {});
 
       setChallenge(data.challenges[0]);
       setReadme(data.readmes[0]);
     })();
   }, []);
 
-  const { rewinds = [], fastforward = ['1x'], skips = [] } = timeMachines[challengeHash] ?? {};
+  const { rewinds = [], fastforward = ['1x'], skips = [] } = timeTravels[challengeHash] ?? {};
   const showFastForward = fastforward.some((speed) => speed !== '1x');
-  const hasTimeMachine = rewinds.length > 0 || showFastForward || skips.length > 0;
-  const timeMachineDisabled = !instance.id || timeMachinePending;
+  const hasTimeTravel = rewinds.length > 0 || showFastForward || skips.length > 0;
+  const timeTravelDisabled = !instance.id || timeTravelPending;
 
   if (!account.name) {
     return (
@@ -151,13 +151,13 @@ const ChallengePanel = ({
     });
   };
 
-  const handleTimeMachine = async (action, value) => {
-    if (timeMachineDisabled || !value) return;
+  const handleTimeTravel = async (action, value) => {
+    if (timeTravelDisabled || !value) return;
     const id = instance.id;
-    setTimeMachinePending(true);
+    setTimeTravelPending(true);
     try {
       const { data } = await apiClient.post(
-        '/timemachine',
+        '/time_travel',
         { instance_id: id, action, value },
         { headers: { Token: account.accessToken } },
       );
@@ -169,9 +169,9 @@ const ChallengePanel = ({
         );
       }
     } catch {
-      setNotification({ message: 'Time machine request failed', isFlag: false });
+      setNotification({ message: 'Time travel request failed', isFlag: false });
     } finally {
-      setTimeMachinePending(false);
+      setTimeTravelPending(false);
     }
   };
 
@@ -223,32 +223,32 @@ const ChallengePanel = ({
               disabled={!instance.id || !!instance.loading}
               onClick={handleFlag}
             />
-            {hasTimeMachine && (
-              <div className='time_machine_controls'>
+            {hasTimeTravel && (
+              <div className='time_travel_controls'>
                 {rewinds.length > 0 && (
-                  <TimeMachineControl
+                  <TimeTravelControl
                     label='Rewind'
                     options={rewinds}
-                    disabled={timeMachineDisabled}
-                    onChange={(value) => handleTimeMachine('rewind', value)}
+                    disabled={timeTravelDisabled}
+                    onChange={(value) => handleTimeTravel('rewind', value)}
                   />
                 )}
                 {showFastForward && (
-                  <TimeMachineControl
+                  <TimeTravelControl
                     label='Fast-forward'
                     icon={<FastForwardIcon size={20} />}
                     options={fastforward}
                     value={instance.fastforward ?? '1x'}
-                    disabled={timeMachineDisabled}
-                    onChange={(value) => handleTimeMachine('fastforward', value)}
+                    disabled={timeTravelDisabled}
+                    onChange={(value) => handleTimeTravel('fastforward', value)}
                   />
                 )}
                 {skips.length > 0 && (
-                  <TimeMachineControl
+                  <TimeTravelControl
                     label='Skip'
                     options={skips}
-                    disabled={timeMachineDisabled}
-                    onChange={(value) => handleTimeMachine('skip', value)}
+                    disabled={timeTravelDisabled}
+                    onChange={(value) => handleTimeTravel('skip', value)}
                   />
                 )}
               </div>

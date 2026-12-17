@@ -8,13 +8,13 @@ use std::{collections::HashMap, time::Duration};
 use tokio::{task::JoinHandle, time};
 
 #[derive(Default)]
-pub struct TimeMachine {
+pub struct TimeTravel {
     setup_blocks: HashMap<u64, u64>,
     speed: Option<(u64, JoinHandle<()>)>,
     stopped: bool,
 }
 
-impl TimeMachine {
+impl TimeTravel {
     fn multiplier(&self) -> u64 {
         self.speed.as_ref().map_or(1, |(speed, _)| *speed)
     }
@@ -72,19 +72,19 @@ enum Action {
     Skip(u64),
 }
 
-#[get("/timemachine/{id}")]
+#[get("/time_travel/{id}")]
 async fn read_speed(state: web::Data<AppState>, id: web::Path<String>) -> HttpResponse {
     let machine = {
         let nodes = state.nodes.lock().await;
         let Some(entry) = nodes.get(id.as_str()) else {
             return HttpResponse::NotFound().body("This instance is no longer running");
         };
-        entry.time_machine.clone()
+        entry.time_travel.clone()
     };
     HttpResponse::Ok().json(machine.lock().await.multiplier())
 }
 
-#[post("/timemachine/{id}")]
+#[post("/time_travel/{id}")]
 async fn change_time(
     state: web::Data<AppState>,
     id: web::Path<String>,
@@ -100,7 +100,7 @@ async fn change_time(
             .iter()
             .map(|(&chain, node)| (chain, node.api.clone()))
             .collect();
-        (entry.time_machine.clone(), nodes)
+        (entry.time_travel.clone(), nodes)
     };
     nodes.sort_unstable_by_key(|(chain, _)| *chain);
     let mut machine = machine.lock().await;
@@ -118,12 +118,12 @@ async fn change_time(
             rewind(&nodes, &machine.setup_blocks, seconds).await
         }
         Action::Skip(seconds) if seconds > 0 => skip(&nodes, seconds).await,
-        _ => return HttpResponse::BadRequest().body("Invalid time machine value"),
+        _ => return HttpResponse::BadRequest().body("Invalid time travel value"),
     };
     match result {
         Ok(()) => HttpResponse::Ok().finish(),
         Err(err) => {
-            eprintln!("time machine for {id}: {err:#}");
+            eprintln!("time travel for {id}: {err:#}");
             HttpResponse::Conflict().body(err.to_string())
         }
     }
@@ -226,7 +226,7 @@ mod tests {
             crate::NodeEntry {
                 nodes: HashMap::from([(chain, node)]),
                 screener: None,
-                time_machine: Default::default(),
+                time_travel: Default::default(),
             },
         );
         let app = test::init_service(
@@ -236,7 +236,7 @@ mod tests {
                 .service(change_time),
         )
         .await;
-        let endpoint = "/timemachine/test";
+        let endpoint = "/time_travel/test";
         let initial_speed: u64 = test::call_and_read_body_json(
             &app,
             test::TestRequest::get().uri(endpoint).to_request(),
